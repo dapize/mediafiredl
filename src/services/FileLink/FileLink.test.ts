@@ -108,6 +108,16 @@ describe('FileLink Class Tests', () => {
 		});
 	});
 
+	it('Should identify as a browser from the first request When the file is non-premium', async () => {
+		(fetch as Mock).mockResolvedValueOnce(new Response('<div></div>'));
+
+		await expect(new FileLink(links[1]).getDetails()).rejects.toThrow();
+
+		const { headers } = (fetch as Mock).mock.calls[0][1];
+		expect(headers['User-Agent']).toMatch(/Firefox|Edg/);
+		expect(headers).toHaveProperty('Sec-Fetch-Mode');
+	});
+
 	it('Should fail extract directLink When the file is non-premium and HTML link change', async () => {
 		const mockHtml = '<div></div>';
 		(fetch as Mock).mockResolvedValueOnce({

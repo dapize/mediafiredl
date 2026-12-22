@@ -6,8 +6,8 @@ import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
 
 import { convertToBytes } from '@utils/convertToBytes/index.ts';
 import { decodeHtml } from '@utils/decodeHtml/index.ts';
-import { scrapingHeaders } from '@utils/headers/headers.ts';
-import type { IHeaders } from '@utils/headers/index.ts';
+import { getRandomUserAgent } from '@utils/getRandomUserAgent/index.ts';
+import { scrapingHeaders } from '@utils/headers/index.ts';
 import { smartDecode } from '@utils/smartDecode/index.ts';
 
 import type { ILinkDetails } from './FileLink.types.ts';
@@ -62,10 +62,10 @@ export class FileLink {
 		return await this.extractDetailsFromNoPremiumLink();
 	}
 
-	private async extractDetailsFromNoPremiumLink(headers?: IHeaders, retryCount = 0): Promise<ILinkDetails> {
+	private async extractDetailsFromNoPremiumLink(retryCount = 0): Promise<ILinkDetails> {
 		const rawLink = this.rawLink;
 		const response = await fetch(rawLink, {
-			headers: headers || {},
+			headers: { ...scrapingHeaders, 'User-Agent': getRandomUserAgent() },
 		});
 		const html = await response.text();
 
@@ -96,7 +96,7 @@ export class FileLink {
 			if (retryNumber >= 3) {
 				throw new Error(`${i18n.__('errors.extractDetails')}: ${rawLink}`);
 			}
-			return await this.extractDetailsFromNoPremiumLink(scrapingHeaders, retryNumber);
+			return await this.extractDetailsFromNoPremiumLink(retryNumber);
 		}
 
 		const data = {
