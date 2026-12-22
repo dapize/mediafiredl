@@ -1,6 +1,7 @@
 <div align="center">
+    <img src="assets/icon.png" width="128" alt="Mediafire DL"/>
     <p>
-        <h1>⬇️ Mediafire DL</h1>
+        <h1>Mediafire DL</h1>
     </p>
     <p>
         <a href="README.md"><img src="en_US.png" alt="English Language"/> English</a> — <a href="README-es_ES.md"><img src="es_ES.png" alt="English Language"/> Spanish</a>
