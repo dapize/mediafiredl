@@ -1,5 +1,0 @@
-{
-  "main": "./dist/mediafiredl.cjs",
-  "output": "sea-prep.blob",
-  "disableExperimentalSEAWarning": true
-}

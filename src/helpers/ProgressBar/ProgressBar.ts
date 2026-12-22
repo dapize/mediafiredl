@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { MultiBar, type Options, type Params, Presets } from 'cli-progress';
 
-import type { IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.d.ts';
+import type { IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types.ts';
 
 export class ProgressBar {
 	private details: boolean;
@@ -30,17 +30,13 @@ export class ProgressBar {
 
 		if (this.details) {
 			const timeInfo = `[Elap: ${elapsed} | ETA: ${eta}]`;
-			return `${chalk.white(formattedFileName)} ${progressBar} ${
-				chalk.green(
-					`${percentage.toFixed(0)}%`,
-				)
-			} ${chalk.yellow(`(${value} / ${total})`)} ${chalk.magenta(speed)} ${chalk.cyanBright(timeInfo)}`;
+			return `${chalk.white(formattedFileName)} ${progressBar} ${chalk.green(
+				`${percentage.toFixed(0)}%`,
+			)} ${chalk.yellow(`(${value} / ${total})`)} ${chalk.magenta(speed)} ${chalk.cyanBright(timeInfo)}`;
 		} else {
-			return `${chalk.white(formattedFileName)} ${progressBar} ${
-				chalk.green(
-					`${percentage.toFixed(0)}%`,
-				)
-			} ${chalk.magenta(speed)} ${chalk.yellow(`[ETA: ${eta}]`)}`;
+			return `${chalk.white(formattedFileName)} ${progressBar} ${chalk.green(
+				`${percentage.toFixed(0)}%`,
+			)} ${chalk.magenta(speed)} ${chalk.yellow(`[ETA: ${eta}]`)}`;
 		}
 	}
 

@@ -17,7 +17,7 @@ import { convertMsToTime } from '@utils/convertMsToTime/index.ts';
 import { formatBytes } from '@utils/formatBytes/index.ts';
 import { downloadHeaders, type IHeaders } from '@utils/headers/index.ts';
 
-import type { IDownloaderConfig, ILinkQueue, IMetadata, IWriteDiskArgs } from './Downloader.d.ts';
+import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IWriteDiskArgs } from './Downloader.types.ts';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;
@@ -25,6 +25,7 @@ export class Downloader extends Events {
 	private linkQueue: Set<ILinkQueue>;
 	private linksProcessing: Set<Promise<void>>;
 	private invalidLinks: Set<string>;
+	private failedLinks: Map<string, string>;
 	private downloadedFiles: number;
 	private inspect: boolean;
 	private beautify: boolean;
@@ -40,6 +41,7 @@ export class Downloader extends Events {
 		this.linkQueue = new Set();
 		this.linksProcessing = new Set();
 		this.invalidLinks = new Set();
+		this.failedLinks = new Map();
 		this.downloadedFiles = 0;
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
@@ -71,26 +73,22 @@ export class Downloader extends Events {
 		const { link, output } = firstLink;
 
 		const linkProcessor = link.includes('/folder/') ? this.extractFolderLinks : this.processFileLink;
-		const processorPromise = linkProcessor.call(this, link, output);
-
-		this.linksProcessing.add(processorPromise);
-		processorPromise.finally(() => {
-			this.linksProcessing.delete(processorPromise);
-			if (this.checkIfContinueDownloading()) {
+		const processorPromise = linkProcessor
+			.call(this, link, output)
+			.catch((error: unknown) => {
+				this.failedLinks.set(link, error instanceof Error ? error.message : String(error));
+			})
+			.finally(() => {
+				this.linksProcessing.delete(processorPromise);
 				this.startProcessing();
-				return;
-			}
-			this.checkToCompleted();
-		});
+				this.checkToCompleted();
+			});
+		this.linksProcessing.add(processorPromise);
 	}
 
 	private async processFileLink(link: string, output: string): Promise<void> {
 		const linkMetadata = await this.getMetadata(link);
-		if (!linkMetadata) {
-			// deno-lint-ignore ban-untagged-todo
-			Promise.resolve(); // TODO extends this part in the new version
-			return;
-		}
+		if (!linkMetadata) return;
 
 		if (this.inspect) {
 			return this.showMetadata({ ...linkMetadata, link });
@@ -212,6 +210,7 @@ export class Downloader extends Events {
 
 		try {
 			await Promise.all([downloadPromise, writePromise]);
+			progressBar.completed();
 		} catch (error) {
 			if (fs.existsSync(filePath)) {
 				try {
@@ -222,7 +221,6 @@ export class Downloader extends Events {
 			}
 			throw error;
 		} finally {
-			progressBar.completed();
 			progressBar.instance.stop();
 		}
 	}
@@ -236,18 +234,18 @@ export class Downloader extends Events {
 	}
 
 	private checkToCompleted() {
-		const returnData = {
+		if (this.linksProcessing.size) return;
+		this.stopProgress();
+		const result: IDownloaderResult = {
 			downloadedFiles: this.downloadedFiles,
 			invalidLinks: this.invalidLinks,
+			failedLinks: this.failedLinks,
 		};
-		if (!this.linksProcessing.size) {
-			this.emit('completed', returnData);
-			return;
-		}
-		Promise.all(this.linksProcessing).finally(() => {
-			setTimeout(() => {
-				this.emit('completed', returnData);
-			}, 1000);
-		});
+		this.emit('completed', result);
+	}
+
+	// Renders the final state of the bars and gives the cursor back to the terminal
+	public stopProgress() {
+		if (this.progressBar.multiBar.isActive) this.progressBar.multiBar.stop();
 	}
 }

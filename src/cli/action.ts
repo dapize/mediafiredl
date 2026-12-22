@@ -1,10 +1,11 @@
 import path from 'node:path';
 import process from 'node:process';
 
+import { ExitPromptError } from '@inquirer/core';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
-import { Downloader } from '@services/Downloader/index.ts';
+import { Downloader, type IDownloaderResult } from '@services/Downloader/index.ts';
 
 import { HeadersHandler } from '@helpers/HeadersHandler/index.ts';
 import { readLinksFromFile } from '@helpers/readLinksFromFile/index.ts';
@@ -68,18 +69,32 @@ export const action = async (
 
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
-		downloader.on('completed', ({ downloadedFiles, invalidLinks }: { downloadedFiles: number; invalidLinks: Set<string> }) => {
+		downloader.on('completed', ({ downloadedFiles, invalidLinks, failedLinks }: IDownloaderResult) => {
 			if (!inspect && downloadedFiles) {
 				const completedTitle = chalk.white.bgGreen(i18n.__('messages.downloadCompleted'));
-				console.log(`\n\n${completedTitle}`);
+				console.log(`\n${completedTitle}`);
 			}
 			if (invalidLinks.size) {
 				const invalidTitle = chalk.white.bgYellow(i18n.__('errors.invalidLinks'));
 				console.log(`\n${invalidTitle}:\n${[...invalidLinks].join('\n')}`);
 			}
-			process.exit(0);
+			if (failedLinks.size) {
+				const failedTitle = chalk.white.bgRed(i18n.__('errors.failedLinks'));
+				const failedList = [...failedLinks].map(([link, reason]) => `${link}\n  ${reason}`);
+				console.error(`\n${failedTitle}:\n${failedList.join('\n')}`);
+			}
+			process.exit(failedLinks.size ? 1 : 0);
+		});
+		process.once('SIGINT', () => {
+			downloader.stopProgress();
+			console.log(i18n.__('messages.operationCancelled'));
+			process.exit(130);
 		});
 	} catch (error) {
+		if (error instanceof ExitPromptError) {
+			console.log(`\n${i18n.__('messages.operationCancelled')}`);
+			process.exit(0);
+		}
 		if (error instanceof Error) {
 			console.error(chalk.white.bgRed.bold(error.message));
 		} else {

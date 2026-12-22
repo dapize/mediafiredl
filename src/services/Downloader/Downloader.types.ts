@@ -10,6 +10,12 @@ export interface IDownloaderConfig {
 	bufferSize: number;
 }
 
+export interface IDownloaderResult {
+	downloadedFiles: number;
+	invalidLinks: Set<string>;
+	failedLinks: Map<string, string>;
+}
+
 export interface IPayloadFormatBar {
 	fileName: string;
 	elapsed: string;

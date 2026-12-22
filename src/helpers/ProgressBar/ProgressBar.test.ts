@@ -1,5 +1,4 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: The "any" here is just for test */
-// deno-lint-ignore-file no-explicit-any
+import type { Params } from 'cli-progress';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ProgressBar } from './ProgressBar.ts';
@@ -9,13 +8,23 @@ vi.mock('chalk', async () => {
 	return {
 		...actual,
 		default: actual,
-		white: (str: any) => str,
-		green: (str: any) => str,
-		yellow: (str: any) => str,
-		magenta: (str: any) => str,
-		cyanBright: (str: any) => str,
+		white: (str: string) => str,
+		green: (str: string) => str,
+		yellow: (str: string) => str,
+		magenta: (str: string) => str,
+		cyanBright: (str: string) => str,
 	};
 });
+
+const params: Params = {
+	progress: 0.5,
+	eta: 10,
+	startTime: 0,
+	stopTime: null,
+	total: 100,
+	value: 50,
+	maxWidth: 80,
+};
 
 describe('ProgressBar', () => {
 	it('Should format the file name correctly When a short or long file name is provided', () => {
@@ -53,7 +62,7 @@ describe('ProgressBar', () => {
 			eta: '00:10',
 		};
 
-		const formattedBar = progressBar['formatBar']({}, {}, payload);
+		const formattedBar = progressBar['formatBar']({}, params, payload);
 		expect(formattedBar).toBe('file.txt                       [##########----------] 50% 50MB/s [ETA: 00:10]');
 	});
 
@@ -70,7 +79,7 @@ describe('ProgressBar', () => {
 			eta: '00:05',
 		};
 
-		const formattedBar = progressBar['formatBar']({}, {}, payload);
+		const formattedBar = progressBar['formatBar']({}, params, payload);
 		expect(formattedBar).toBe('file.txt                       [###############-----] 75% (750MB / 1GB) 75MB/s [Elap: 00:10 | ETA: 00:05]');
 	});
 });

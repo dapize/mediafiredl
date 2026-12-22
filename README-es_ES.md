@@ -7,7 +7,7 @@
     </p>
 </div>
 
-Un programa de terminal simple pero muy útil para descargar archivos y carpetas de mediafire.com, construido con Typescript, Deno y música, disfrutando de la ingeniería inversa.
+Un programa de terminal simple pero muy útil para descargar archivos y carpetas de mediafire.com, construido con Typescript, Bun y música, disfrutando de la ingeniería inversa.
 
 > 🔔 Actualización 0.4.0 super importante: Se refactorizó la manera en que se manejan las descargas para evitar un posible archivo corrupto al descargar archivos comprimidos. Actualizar porfa
 
@@ -43,7 +43,7 @@ Optiones:
   -d, --details                 Habilitar salida detallada (modo detallado) (predeterminado: false)
   --inspect                     Obtiene información detallada sobre el enlace proporcionado sin descargar el archivo. (predeterminado: false)
   -H, --headers-file <path>     Ruta al archivo de encabezados HTTP personalizados (formato raw o JSON)
-  --export-default-headers <path>  Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)
+  --export-default-headers [path]  Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)
   -B, --buffer-size <number>    Tamaño del buffer en RAM para las descargas (en megabytes) (default: "64")
   --beautify                    Devuelve con un formato embellecedor los datos a mostrar para la opción 'inspect'. (predeterminado: false)
   -h, --help                    Mostrar ayuda
@@ -68,12 +68,12 @@ Optiones:
 ## 📦️ Compila tu propio MediafireDL
 
 Primero, [clona el repo de MediafireDL](https://docs.github.com/es/repositories/creating-and-managing-repositories/cloning-a-repository). Luego, ingresa al directorio mediafiredl, instala las dependencias y ejecuta el comando de compilación:
-> Obviamente tienes que tener [Deno](https://deno.com/) instalado en tu sistema primero.
+> Obviamente tienes que tener [Bun](https://bun.com/) (1.5.0 o superior) instalado en tu sistema primero.
 
 ```bash
 cd mediafiredl
-deno install
-deno run build
+bun install
+bun run build
 ```
 
 La versión compilada de MediafireDL estará en la carpeta `bin/`.

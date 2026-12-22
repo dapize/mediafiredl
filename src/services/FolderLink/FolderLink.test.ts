@@ -110,4 +110,37 @@ describe('FolderLink Class Tests', () => {
 		const folderLink = new FolderLink('https://www.mediafire.com/folder/no_more_slimes');
 		expect(() => folderLink['getFolderKey']()).toThrowError(i18n.__('errors.gettingFolderKey'));
 	});
+
+	it('Should request all the chunks When the folder has more than 100 files', async () => {
+		const file = { links: { normal_download: 'https://www.mediafire.com/file/a' } };
+		(fetch as Mock)
+			.mockResolvedValueOnce({ json: async () => ({ response: { folder_content: { files: Array(100).fill(file), more_chunks: 'yes' } } }) })
+			.mockResolvedValueOnce({ json: async () => ({ response: { folder_content: { files: Array(50).fill(file), more_chunks: 'no' } } }) });
+
+		const result = await new FolderLink(exampleLinks[0])['getFilesFromFolder']('g7ngswqmdobu6');
+
+		expect(result).toHaveLength(150);
+		expect((fetch as Mock).mock.calls[1][0]).toContain('chunk=2');
+	});
+
+	it('Should fail with the reason of the API When the folder does not exist', async () => {
+		const message = 'Unknown or invalid FolderKey';
+		(fetch as Mock).mockResolvedValueOnce({ json: async () => ({ response: { result: 'Error', message } }) });
+
+		await expect(new FolderLink(exampleLinks[1]).getLinks()).rejects.toThrow(message);
+	});
+
+	it('Should keep the subfolder name When it has special characters', async () => {
+		(fetch as Mock).mockResolvedValueOnce({
+			json: async () => ({ response: { folder_content: { folders: [{ folderkey: 'abcd1234', name: '100% real' }] } } }),
+		});
+
+		const [link] = await new FolderLink(exampleLinks[0])['getFoldersFromFolder']('g7ngswqmdobu6');
+		expect(new FolderLink(link).getFolderName()).toBe('100% real');
+	});
+
+	it('Should not leave the output directory When the folder name is a path', () => {
+		const folderLink = new FolderLink('https://www.mediafire.com/folder/abcd1234/..%2F..%2Foutside');
+		expect(folderLink.getFolderName()).not.toMatch(/[\\/]/);
+	});
 });

@@ -5,11 +5,12 @@ import { i18n } from '@i18n/i18n.ts';
 import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
 
 import { convertToBytes } from '@utils/convertToBytes/index.ts';
+import { decodeHtml } from '@utils/decodeHtml/index.ts';
 import { scrapingHeaders } from '@utils/headers/headers.ts';
 import type { IHeaders } from '@utils/headers/index.ts';
 import { smartDecode } from '@utils/smartDecode/index.ts';
 
-import type { ILinkDetails } from './FileLink.d.ts';
+import type { ILinkDetails } from './FileLink.types.ts';
 
 export class FileLink {
 	private rawLink: string;
@@ -41,8 +42,14 @@ export class FileLink {
 			if (location.includes('/error.php')) {
 				return false;
 			}
+			// Links without "www" or in the old format redirect to the file page, not to the file itself
+			const target = new URL(location, this.rawLink);
+			if (target.hostname === 'www.mediafire.com') {
+				this.rawLink = target.href;
+				return await this.isAvailable();
+			}
 			this.isPremium = true;
-			this.directLink = location;
+			this.directLink = target.href;
 		}
 
 		return true;
@@ -94,7 +101,7 @@ export class FileLink {
 
 		const data = {
 			url: pureLink,
-			fileName: smartDecode(sanitizeFileName(fileNameMatch[1])),
+			fileName: sanitizeFileName(smartDecode(decodeHtml(fileNameMatch[1]))),
 			size: convertToBytes(fileSizeMatch[1]),
 		};
 
@@ -110,12 +117,12 @@ export class FileLink {
 
 		const contentDisposition = response.headers.get('Content-Disposition') as string;
 		const fileNameMatch = contentDisposition.match(/filename="([^"]+)"/);
-		const fileName = fileNameMatch ? fileNameMatch[1] : path.basename(pureLink);
+		const fileName = fileNameMatch ? fileNameMatch[1] : decodeURIComponent(path.basename(pureLink));
 		const contentLength = response.headers.get('Content-Length');
 
 		return {
 			url: pureLink,
-			fileName: smartDecode(decodeURIComponent(fileName)),
+			fileName: sanitizeFileName(smartDecode(fileName)),
 			size: Number(contentLength),
 		};
 	}

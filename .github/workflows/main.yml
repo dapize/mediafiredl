@@ -16,15 +16,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Deno
-        uses: denoland/setup-deno@v2
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          deno-version: v2.x
+          bun-version-file: package.json
 
       - name: Build step
+        shell: bash
         run: |
-          rm -rf node_modules
-          deno compile --allow-net --allow-read --allow-write --allow-env --allow-sys --config deno.production.json -o ./bin/mediafiredl_linux ./src/cli/commands.ts
+          bun install --frozen-lockfile
+          bun run compile --target=bun-linux-x64 --outfile ./bin/mediafiredl_linux
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_linux --version
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -34,22 +39,27 @@ jobs:
           compression-level: 0
 
   macos_arm:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Clone repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Install Deno
-        uses: denoland/setup-deno@v2
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          deno-version: v2.x
+          bun-version-file: package.json
 
       - name: Build step
+        shell: bash
         run: |
-          rm -rf node_modules
-          deno compile --allow-net --allow-read --allow-write --allow-env --allow-sys --config deno.production.json -o ./bin/mediafiredl_macos-arm64 ./src/cli/commands.ts
+          bun install --frozen-lockfile
+          bun run compile --target=bun-darwin-arm64 --outfile ./bin/mediafiredl_macos-arm64
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_macos-arm64 --version
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -66,15 +76,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Deno
-        uses: denoland/setup-deno@v2
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          deno-version: v2.x
+          bun-version-file: package.json
 
       - name: Build step
+        shell: bash
         run: |
-          rm -rf node_modules
-          deno compile --allow-net --allow-read --allow-write --allow-env --allow-sys --config deno.production.json -o ./bin/mediafiredl_macos-intel ./src/cli/commands.ts
+          bun install --frozen-lockfile
+          bun run compile --target=bun-darwin-x64 --outfile ./bin/mediafiredl_macos-intel
+
+      - name: Sign the binary (ad-hoc)
+        run: codesign --force --sign - ./bin/mediafiredl_macos-intel
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_macos-intel --version
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -91,16 +109,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Deno
-        uses: denoland/setup-deno@v2
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          deno-version: v2.x
+          bun-version-file: package.json
 
       - name: Build step
         shell: bash
         run: |
-          rm -rf node_modules
-          deno compile --allow-net --allow-read --allow-write --allow-env --allow-sys --config deno.production.json -o ./bin/mediafiredl_win-x86_64 ./src/cli/commands.ts
+          bun install --frozen-lockfile
+          bun run compile --target=bun-windows-x64 --outfile ./bin/mediafiredl_win-x86_64.exe
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_win-x86_64.exe --version
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -110,27 +132,27 @@ jobs:
           compression-level: 0
 
   windows_arm:
-    runs-on: self-hosted
+    runs-on: windows-11-arm
     steps:
       - name: Clone repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js
-        id: setup-node
-        uses: actions/setup-node@v4
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24.13.1
-          cache: npm
+          bun-version-file: package.json
 
-      - name: Install dependencies & Build
+      - name: Build step
         shell: bash
         run: |
-          mv package.json_off package.json
-          npm i
-          npm run build
-          node compile-win-arm64.js
+          bun install --frozen-lockfile
+          bun run compile --target=bun-windows-arm64 --outfile ./bin/mediafiredl_win-arm64.exe
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_win-arm64.exe --version
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -153,7 +175,7 @@ jobs:
         id: version
         run: |
           sudo apt-get install -y jq
-          echo "APP_VERSION=$(cat deno.json | jq -r '.version')" >> $GITHUB_ENV
+          echo "APP_VERSION=$(cat package.json | jq -r '.version')" >> $GITHUB_ENV
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -177,5 +199,3 @@ jobs:
             artifact/mediafiredl_macos-intel
           generate_release_notes: true
           name: mediafiredl-${{ env.APP_VERSION }}
-          body: |
-            ${{ needs.changelog.outputs.clean_changelog }}

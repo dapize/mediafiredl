@@ -7,7 +7,7 @@
     </p>
 </div>
 
-A simple but very useful terminal software to download files and folders from mediafire.com, builded with Typescript, Deno and Music, enjoying of reverse engineering.
+A simple but very useful terminal software to download files and folders from mediafire.com, builded with Typescript, Bun and Music, enjoying of reverse engineering.
 
 > 🔔 Super important update 0.4.0: The way downloads are handled has been refactored to avoid potential file corruption when downloading compressed files. Update please
 
@@ -43,7 +43,7 @@ Optiones:
   -d, --details                 Enable verbose output (verbose mode) (default: false)
   --inspect                     Get detailed information about the given link without downloading the file. (default: false)
   -H, --headers-file <path>     Path to custom HTTP headers file (raw or JSON format)
-  --export-default-headers <path>  Export default headers to file (default: ./headers.txt)
+  --export-default-headers [path]  Export default headers to file (default: ./headers.txt)
   -B, --buffer-size <number>    RAM buffer size for downloads (in megabytes) (default: "64")
   --beautify                    Returns beautified data to display for the 'inspect' option. (default: false)
   -h, --help                    Show help
@@ -68,12 +68,12 @@ Optiones:
 ## 📦️ How to build your own MediafireDL
 
 First, [clone the MediafireDL git repo](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/cloning-a-repository). Then, enter the mediafiredl directory, install dependencies, and run the build script:
-> Obviously you need [Deno](https://deno.com/) installed in your system first.
+> Obviously you need [Bun](https://bun.com/) (1.5.0 or higher) installed in your system first.
 
 ```bash
 cd mediafiredl
-deno install
-deno run build
+bun install
+bun run build
 ```
 
 The built version of MediafireDL will be placed in the `bin/` directory.

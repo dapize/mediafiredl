@@ -77,18 +77,20 @@ const parseFile = (filePath: string): IHeaders => {
 
 const validateCriticalHeaders = (headers: IHeaders): string[] => {
 	const warnings: string[] = [];
+	const normalizedHeaders = new Headers(headers);
+	const acceptEncoding = normalizedHeaders.get('Accept-Encoding');
 
-	if (!headers['Accept-Encoding']) {
+	if (!acceptEncoding) {
 		warnings.push(i18n.__('warnings.acceptEncodingMissing'));
-	} else if (headers['Accept-Encoding'] !== 'identity' && !headers['Accept-Encoding'].includes('identity')) {
+	} else if (!acceptEncoding.includes('identity')) {
 		warnings.push(
 			i18n.__('warnings.acceptEncodingInvalid', {
-				valueHeader: headers['Accept-Encoding'],
+				valueHeader: acceptEncoding,
 			}),
 		);
 	}
 
-	if (!headers['User-Agent']) {
+	if (!normalizedHeaders.has('User-Agent')) {
 		warnings.push(i18n.__('warnings.userAgentMissing'));
 	}
 
@@ -96,8 +98,11 @@ const validateCriticalHeaders = (headers: IHeaders): string[] => {
 };
 
 const mergeWithDefaults = (customHeaders: IHeaders): IHeaders => {
+	// Header names are case-insensitive: "user-agent" has to replace "User-Agent", not be added to it
+	const customNames = new Set(Object.keys(customHeaders).map((name) => name.toLowerCase()));
+	const defaults = Object.entries(downloadHeaders).filter(([name]) => !customNames.has(name.toLowerCase()));
 	return {
-		...downloadHeaders,
+		...Object.fromEntries(defaults),
 		...customHeaders,
 	};
 };

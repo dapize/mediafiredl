@@ -250,7 +250,7 @@ describe('FileLink Class Tests', () => {
 		await expect(fileLink.getDetails()).rejects.toThrow(i18n.__('errors.fetchPureLink', { statusText }));
 	});
 
-	it('Should fail extract details When the file is premium but the fetch response is not ok', async () => {
+	it('Should get the name from the link When the file is premium and the header does not include it', async () => {
 		(fetch as Mock).mockResolvedValueOnce({
 			status: 301,
 			headers: {
@@ -276,5 +276,44 @@ describe('FileLink Class Tests', () => {
 			url: 'https://cdn.mediafire.com/download/please_read_me.txt',
 			size: 123456,
 		});
+	});
+
+	it('Should decode the file name When the page has it with HTML entities', async () => {
+		(fetch as Mock).mockResolvedValueOnce(
+			new Response(`
+      <a aria-label="Download file" href="https://download1.mediafire.com/song.wav"></a>
+      <div class="dl-btn-label" title="Jman &amp; Killa P - Don&#039;t.wav"></div>
+      <div>Download (15.2MB)</div>
+    `),
+		);
+
+		expect((await new FileLink(links[1]).getDetails()).fileName).toBe("Jman & Killa P - Don't.wav");
+	});
+
+	it('Should follow the redirect When it goes to the file page', async () => {
+		(fetch as Mock)
+			.mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: links[1] } }))
+			.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+		const fileLink = new FileLink(links[2]);
+
+		expect(await fileLink.isAvailable()).toBe(true);
+		expect(fetch).toHaveBeenLastCalledWith(links[1], { method: 'HEAD', redirect: 'manual' });
+		expect(fileLink['isPremium']).toBe(false);
+	});
+
+	it.each([
+		['100% real.zip', '100% real.zip'],
+		['../../outside.zip', '....outside.zip'],
+	])('Should get a safe file name When the server sends "%s"', async (serverName, expected) => {
+		(fetch as Mock).mockResolvedValueOnce(
+			new Response(null, { headers: { 'Content-Disposition': `attachment; filename="${serverName}"` } }),
+		);
+
+		const fileLink = new FileLink(links[0]);
+		fileLink['directLink'] = 'https://download1.mediafire.com/file.zip';
+		fileLink['isPremium'] = true;
+
+		expect((await fileLink.getDetails()).fileName).toBe(expected);
 	});
 });

@@ -484,6 +484,19 @@ Accept-Encoding: gzip, deflate, identity`;
 			expect(result).toHaveProperty('User-Agent');
 		});
 
+		it('should override defaults without warnings when the names are in lowercase', async () => {
+			const filePath = createTestFile('lowercase.txt', 'user-agent: CustomAgent/1.0\naccept-encoding: identity');
+
+			const { select } = await import('@inquirer/prompts');
+			vi.mocked(select).mockClear();
+
+			const result = new Headers(await HeadersHandler.buildCustomHeaders(filePath));
+
+			expect(select).not.toHaveBeenCalled();
+			expect(result.get('User-Agent')).toBe('CustomAgent/1.0');
+			expect(result.get('Accept-Encoding')).toBe('identity');
+		});
+
 		it('should allow custom headers to override defaults', async () => {
 			const content = `User-Agent: CustomAgent/1.0
 Accept: application/json
