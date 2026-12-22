@@ -18,7 +18,6 @@ const parseJSON = (content: string): IHeaders => {
 			throw new Error(i18n.__('errors.jsonParsedInvalid'));
 		}
 
-		// Convertir todos los valores a string
 		const headers: IHeaders = {};
 		for (const [key, value] of Object.entries(parsed)) {
 			headers[key] = String(value);
@@ -37,12 +36,10 @@ const parseHTTPRaw = (content: string): IHeaders => {
 	for (const line of lines) {
 		const trimmedLine = line.trim();
 
-		// Ignorar líneas vacías y comentarios
 		if (!trimmedLine || trimmedLine.startsWith('#')) {
 			continue;
 		}
 
-		// Buscar el primer ':' para separar key:value
 		const colonIndex = trimmedLine.indexOf(':');
 		if (colonIndex === -1) {
 			console.warn(`${i18n.__('warnings.headerLineInvalid')}: ${trimmedLine}`);
@@ -98,7 +95,7 @@ const validateCriticalHeaders = (headers: IHeaders): string[] => {
 };
 
 const mergeWithDefaults = (customHeaders: IHeaders): IHeaders => {
-	// Header names are case-insensitive: "user-agent" has to replace "User-Agent", not be added to it
+	// Header names are case-insensitive: "user-agent" and "User-Agent" are the same header
 	const customNames = new Set(Object.keys(customHeaders).map((name) => name.toLowerCase()));
 	const defaults = Object.entries(downloadHeaders).filter(([name]) => !customNames.has(name.toLowerCase()));
 	return {

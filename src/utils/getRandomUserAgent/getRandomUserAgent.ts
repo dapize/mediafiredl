@@ -20,7 +20,7 @@ const getEdge = (): string => {
 	return `${chrome} Edg/${version}.0.${getRandomInt(1000, 1500)}.${getRandomInt(10, 99)}`;
 };
 
-// Chrome and Safari are left out on purpose: Cloudflare always blocks them when the request does not come from the real browser
+// Without Chrome and Safari: Cloudflare blocks their user agents when the request does not come from the real browser
 const browsers = [getFirefox, getEdge];
 
 export const getRandomUserAgent = (): string => {

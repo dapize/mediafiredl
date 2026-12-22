@@ -1,5 +1,5 @@
-/** biome-ignore-all lint/suspicious/noControlCharactersInRegex: Have to be like that is a edge case*/
-/** biome-ignore-all lint/complexity/noUselessEscapeInRegex: Have to be like that is a edge case */
+/** biome-ignore-all lint/suspicious/noControlCharactersInRegex: controlRe matches the control characters, which are not valid in a file name */
+/** biome-ignore-all lint/complexity/noUselessEscapeInRegex: illegalRe escapes all its symbols, including the ones that do not need it inside brackets */
 const truncate = (sanitized: string, length: number): string => {
 	const uint8Array = new TextEncoder().encode(sanitized);
 	const truncated = uint8Array.slice(0, length);

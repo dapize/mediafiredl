@@ -20,7 +20,7 @@ const MD5 = createHash('md5').update(CONTENT).digest('hex');
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// "slow" files take longer than the 1 second that used to be enough to cut them
+// Total time of a "slow" file: CHUNKS * 400 ms, more than 1 second
 const createBody = (name: string) =>
 	new ReadableStream({
 		async start(controller) {

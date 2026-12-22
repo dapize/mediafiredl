@@ -8,12 +8,10 @@ import { i18n } from '@i18n/i18n.ts';
 
 import { HeadersHandler } from './HeadersHandler.ts';
 
-// Mock de inquirer
 vi.mock('@inquirer/prompts', () => ({
 	select: vi.fn(),
 }));
 
-// Mock de @inquirer/core
 vi.mock('@inquirer/core', () => ({
 	ExitPromptError: class ExitPromptError extends Error {
 		constructor(message?: string) {
@@ -27,7 +25,6 @@ describe('HeadersHandler', () => {
 	const testDir = './test-headers-handler';
 	const testFiles: string[] = [];
 
-	// Helper para crear archivos de test
 	const createTestFile = (filename: string, content: string): string => {
 		const filePath = path.join(testDir, filename);
 		fs.writeFileSync(filePath, content, 'utf-8');
@@ -40,22 +37,18 @@ describe('HeadersHandler', () => {
 			fs.mkdirSync(testDir, { recursive: true });
 		}
 
-		// Limpiar mocks
 		vi.clearAllMocks();
 
-		// Mock de console.log, console.warn, console.clear
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.spyOn(console, 'clear').mockImplementation(() => {});
 
-		// Mock de process.exit para evitar que termine los tests
 		vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null | undefined) => {
 			throw new Error(`process.exit called with code ${code}`);
 		});
 	});
 
 	afterEach(() => {
-		// Limpiar archivos de test
 		testFiles.forEach((file) => {
 			if (fs.existsSync(file)) {
 				fs.unlinkSync(file);
@@ -63,12 +56,10 @@ describe('HeadersHandler', () => {
 		});
 		testFiles.length = 0;
 
-		// Eliminar directorio de test
 		if (fs.existsSync(testDir)) {
 			fs.rmdirSync(testDir);
 		}
 
-		// Restaurar mocks
 		vi.restoreAllMocks();
 	});
 
@@ -80,19 +71,16 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders();
 			} catch (e) {
-				// Esperamos que llame a process.exit(0)
 				expect((e as Error).message).toContain('process.exit called with code 0');
 			}
 
 			expect(fs.existsSync(resolvedPath)).toBe(true);
 			const content = fs.readFileSync(resolvedPath, 'utf-8');
 
-			// Verificar que contiene headers esperados
 			expect(content).toContain('User-Agent:');
 			expect(content).toContain('Accept:');
 			expect(content).toContain('Accept-Encoding: identity');
 
-			// Limpiar archivo creado
 			fs.unlinkSync(resolvedPath);
 		});
 
@@ -121,7 +109,6 @@ describe('HeadersHandler', () => {
 			const content = fs.readFileSync(customPath, 'utf-8');
 			const lines = content.split('\n');
 
-			// Cada línea no vacía debe ser formato "Header: Value"
 			const headerLines = lines.filter((line) => line.trim() !== '');
 			headerLines.forEach((line) => {
 				expect(line).toMatch(/^[\w-]+:\s+.+$/);
@@ -136,7 +123,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(customPath);
 			} catch (e) {
-				// Esperado
+				// El mock de process.exit siempre lanza un error
 			}
 
 			expect(console.log).toHaveBeenCalled();
@@ -179,7 +166,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(filePath);
 			} catch (_) {
-				// all good XD
+				// El mock de process.exit siempre lanza un error
 			}
 
 			expect(console.log).toHaveBeenCalledWith(expect.stringContaining(i18n.__('messages.exportCancelled')));
@@ -205,7 +192,6 @@ Accept-Encoding: identity`;
 
 			expect(result).toHaveProperty('User-Agent', 'Test/1.0');
 			expect(result).toHaveProperty('Accept-Encoding', 'identity');
-			// No debe mostrar warnings
 			expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('⚠️'));
 		});
 
@@ -218,7 +204,6 @@ Accept-Encoding: identity`;
 
 			await HeadersHandler.buildCustomHeaders(filePath);
 
-			// Debe mostrar warning
 			expect(console.log).toHaveBeenCalledWith(expect.stringContaining('⚠️'));
 		});
 
@@ -267,9 +252,7 @@ Accept-Encoding: gzip, deflate`;
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
 
-			// Custom header override
 			expect(result['User-Agent']).toBe('CustomAgent/1.0');
-			// Default headers preserved
 			expect(result['Accept-Encoding']).toBe('identity');
 			expect(result['Connection']).toBe('keep-alive');
 		});
@@ -462,15 +445,15 @@ Accept-Encoding: gzip, deflate, identity`;
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
 
-			// No debe mostrar warning de Accept-Encoding
-			// (puede mostrar otros warnings si corresponde)
-			expect(result).toHaveProperty('Accept-Encoding');
+			expect(result).toHaveProperty('Accept-Encoding', 'gzip, deflate, identity');
+			expect(console.log).not.toHaveBeenCalled();
+			expect(select).not.toHaveBeenCalled();
 		});
 	});
 
 	describe('mergeWithDefaults', () => {
 		it('should preserve all default headers when custom is empty', async () => {
-			const content = `Accept-Encoding: identity`; // Solo uno mínimo
+			const content = `Accept-Encoding: identity`;
 			const filePath = createTestFile('minimal.txt', content);
 
 			const { select } = await import('@inquirer/prompts');
@@ -478,7 +461,6 @@ Accept-Encoding: gzip, deflate, identity`;
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
 
-			// Debe tener todos los headers por defecto
 			expect(result).toHaveProperty('Connection');
 			expect(result).toHaveProperty('DNT');
 			expect(result).toHaveProperty('User-Agent');
@@ -540,13 +522,13 @@ Connection: keep-alive`;
 			const filePath = createTestFile('warning-flow.txt', content);
 
 			const { select } = await import('@inquirer/prompts');
-			vi.mocked(select).mockResolvedValue(true); // Usuario confirma continuar
+			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
 
 			expect(result).toBeDefined();
 			expect(result['User-Agent']).toBe('WarningTest/1.0');
-			// Debe tener Accept-Encoding del merge con defaults
+			// Valor procedente de los headers por defecto
 			expect(result['Accept-Encoding']).toBe('identity');
 		});
 	});

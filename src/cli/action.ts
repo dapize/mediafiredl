@@ -30,21 +30,18 @@ export const action = async (
 	const { maxDownloads, inputFile, details, inspect, beautify, headersFile, exportDefaultHeaders, bufferSize, verify } = options;
 
 	try {
-		// Exporting default headers
 		if (exportDefaultHeaders !== undefined) {
 			const outputPath = typeof exportDefaultHeaders === 'string' ? exportDefaultHeaders : undefined;
 			await HeadersHandler.exportDefaultHeaders(outputPath);
 			return;
 		}
 
-		// Preparing the links
 		const output = path.resolve(options.output);
 		checkAndCreateFolder(output);
 		if (args.length > 0 && inputFile) throw new Error(i18n.__('errors.inputFileAndArgLink'));
 		const links = inputFile ? readLinksFromFile(inputFile) : args;
 		if (links.length === 0) throw new Error(`\n${i18n.__('errors.noLinks')}\n`);
 
-		// pre configuration
 		const maxDownloadsNum = parseInt(maxDownloads, 10);
 		if (Number.isNaN(maxDownloadsNum) || maxDownloadsNum < 1) {
 			throw new Error(i18n.__('errors.invalidMaxDownloads', { value: maxDownloads }));
@@ -54,7 +51,6 @@ export const action = async (
 			throw new Error(i18n.__('errors.invalidBufferSize', { value: bufferSize }));
 		}
 
-		// Init
 		const downloader = new Downloader({
 			concurrencyLimit: maxDownloadsNum,
 			details,

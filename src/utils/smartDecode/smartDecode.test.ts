@@ -11,7 +11,6 @@ describe('SmartDecode util', () => {
 	});
 
 	it('Should correct incorrectly encoded strings When have accented characters.', () => {
-		// á = Ã¡, é = Ã©, í = Ã­, ó = Ã³, ú = Ãº
 		expect(smartDecode('Ã¡rbol')).toBe('árbol');
 		expect(smartDecode('cafÃ©')).toBe('café');
 		expect(smartDecode('mÃºsica')).toBe('música');
