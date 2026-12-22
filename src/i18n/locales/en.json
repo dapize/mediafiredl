@@ -12,13 +12,22 @@
 		"beautify": "Return with a beautify format the data to show for the 'inspect' option.",
 		"headersFile": "Path to custom HTTP headers file (raw or JSON format)",
 		"exportHeaders": "Export default headers to file (default: ./headers.txt)",
-		"bufferSize": "RAM buffer size for downloads (in megabytes)"
+		"bufferSize": "RAM buffer size for downloads (in megabytes)",
+		"noVerify": "Do not check the integrity of the downloaded files"
+	},
+	"status": {
+		"verified": "Verified",
+		"unverified": "Not verified",
+		"retrying": "Retrying",
+		"corrupted": "Corrupted"
 	},
 	"metadata": {
 		"link": "Link",
 		"directLink": "Direct Link",
 		"fileName": "File Name",
-		"size": "Size"
+		"size": "Size",
+		"hash": "Hash",
+		"notAvailable": "Not available"
 	},
 	"errors": {
 		"notFoundInputFile": "Input file not found",
@@ -37,6 +46,8 @@
 		"jsonFormatInvalid": "Invalid JSON format",
 		"failedLoadHeaders": "Failed to load custom headers",
 		"invalidMaxDownloads": "Invalid maximum number of downloads: {{{value}}}",
+		"hashMismatch": "{{{fileName}}} is corrupted: its hash does not match the one on MediaFire",
+		"sizeMismatch": "{{{fileName}}} was not completely saved to disk",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
 		"invalidBufferSize": "Invalid buffer size number: {{{value}}}"
@@ -56,6 +67,10 @@
 		"softwareUseful": "Please, if you find this software useful, leave me a star on GitHub",
 		"operationCancelled": "Operation cancelled by the user (Ctrl+C)",
 		"exportCancelled": "Export canceled!"
+	},
+	"integrityVerified": {
+		"one": "Integrity verified: {{{verified}}} of %s file",
+		"other": "Integrity verified: {{{verified}}} of %s files"
 	},
 	"answers": {
 		"yes": "Yes",

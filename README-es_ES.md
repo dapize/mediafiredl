@@ -46,11 +46,25 @@ Optiones:
   -H, --headers-file <path>     Ruta al archivo de encabezados HTTP personalizados (formato raw o JSON)
   --export-default-headers [path]  Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)
   -B, --buffer-size <number>    Tamaño del buffer en RAM para las descargas (en megabytes) (default: "64")
+  --no-verify                   No comprobar la integridad de los archivos descargados
   --beautify                    Devuelve con un formato embellecedor los datos a mostrar para la opción 'inspect'. (predeterminado: false)
   -h, --help                    Mostrar ayuda
 ```
 
 **¡Y listo!** Eso es todo lo que necesitas para usar **mediafiredl**.
+
+## 🛡️ Comprobación de integridad
+
+MediaFire guarda el hash de cada archivo (SHA256, o MD5 en los más antiguos). **mediafiredl** calcula el hash de lo que descarga y compara ambos, así sabes que el archivo no se corrompió por el camino:
+
+| Estado            | Significado                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `✔ Verificado`    | El hash es el mismo que el de MediaFire                                                               |
+| `↻ Reintentando`  | El hash era distinto, así que el archivo se está descargando una vez más                              |
+| `✖ Corrupto`      | El segundo intento también falló: se borra el archivo y el enlace aparece en las descargas fallidas   |
+| `⚠ Sin verificar` | El archivo se descargó, pero MediaFire no proporcionó su hash                                         |
+
+Usa `--no-verify` para desactivarla, o `--inspect` para ver el hash sin descargar el archivo.
 
 ## 📌 Ejemplos
 

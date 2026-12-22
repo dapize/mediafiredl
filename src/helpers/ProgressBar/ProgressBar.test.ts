@@ -1,7 +1,10 @@
 import type { Params } from 'cli-progress';
 import { describe, expect, it, vi } from 'vitest';
 
+import { i18n } from '@i18n/i18n.ts';
+
 import { ProgressBar } from './ProgressBar.ts';
+import type { FileStatus } from './ProgressBar.types.ts';
 
 vi.mock('chalk', async () => {
 	const actual = await vi.importActual<typeof import('chalk')>('chalk');
@@ -10,6 +13,7 @@ vi.mock('chalk', async () => {
 		default: actual,
 		white: (str: string) => str,
 		green: (str: string) => str,
+		red: (str: string) => str,
 		yellow: (str: string) => str,
 		magenta: (str: string) => str,
 		cyanBright: (str: string) => str,
@@ -81,5 +85,48 @@ describe('ProgressBar', () => {
 
 		const formattedBar = progressBar['formatBar']({}, params, payload);
 		expect(formattedBar).toBe('file.txt                       [###############-----] 75% (750MB / 1GB) 75MB/s [Elap: 00:10 | ETA: 00:05]');
+	});
+
+	describe('Status of the file', () => {
+		const name = 'file.txt                      ';
+		const payload = {
+			fileName: 'file.txt',
+			elapsed: '00:10',
+			percentage: 100,
+			value: '1GB',
+			total: '1GB',
+			speed: '[50MB/s]',
+			eta: '00:00',
+		};
+		const format = (details: boolean, status: FileStatus, maxWidth: number) =>
+			new ProgressBar({ details })['formatBar']({}, { ...params, maxWidth }, { ...payload, status, algorithm: 'sha256' });
+
+		it.each<[FileStatus, string]>([
+			['verified', '✔'],
+			['unverified', '⚠'],
+			['corrupted', '✖'],
+		])('Should replace the ETA with the status When the file is %s', (status, icon) => {
+			expect(format(false, status, 200)).toBe(`${name} [####################] 100% [50MB/s] ${icon} ${i18n.__(`status.${status}`)}`);
+		});
+
+		it('Should keep the ETA When the file is being downloaded again', () => {
+			expect(format(false, 'retrying', 200)).toBe(
+				`${name} [####################] 100% [50MB/s] [ETA: 00:00] ↻ ${i18n.__('status.retrying')}`,
+			);
+		});
+
+		it('Should show the algorithm and the elapsed time When details are enabled', () => {
+			expect(format(true, 'verified', 200)).toBe(
+				`${name} [####################] 100% (1GB / 1GB) [50MB/s] [Elap: 00:10] ✔ ${i18n.__('status.verified')} (SHA256)`,
+			);
+		});
+
+		it('Should remove the other information When the status does not fit in the terminal', () => {
+			const status = `✔ ${i18n.__('status.verified')}`;
+
+			expect(format(true, 'verified', 100)).toBe(`${name} [####################] 100% [Elap: 00:10] ${status} (SHA256)`);
+			expect(format(false, 'verified', 73)).toBe(`${name} [####################] 100% ${status}`);
+			expect(format(true, 'verified', 73)).toBe(`${name} [####################] 100% ${status}`);
+		});
 	});
 });

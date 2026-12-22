@@ -24,9 +24,10 @@ export const action = async (
 		headersFile?: string;
 		exportDefaultHeaders?: boolean | string;
 		bufferSize: string;
+		verify: boolean;
 	},
 ) => {
-	const { maxDownloads, inputFile, details, inspect, beautify, headersFile, exportDefaultHeaders, bufferSize } = options;
+	const { maxDownloads, inputFile, details, inspect, beautify, headersFile, exportDefaultHeaders, bufferSize, verify } = options;
 
 	try {
 		// Exporting default headers
@@ -60,6 +61,7 @@ export const action = async (
 			inspect,
 			beautify,
 			bufferSize: maxBufferSize,
+			verify,
 		});
 
 		if (headersFile) {
@@ -69,10 +71,18 @@ export const action = async (
 
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
-		downloader.on('completed', ({ downloadedFiles, invalidLinks, failedLinks }: IDownloaderResult) => {
+		downloader.on('completed', ({ downloadedFiles, verifiedFiles, unverifiedFiles, invalidLinks, failedLinks }: IDownloaderResult) => {
 			if (!inspect && downloadedFiles) {
 				const completedTitle = chalk.white.bgGreen(i18n.__('messages.downloadCompleted'));
 				console.log(`\n${completedTitle}`);
+				if (verify) {
+					const paint = verifiedFiles === downloadedFiles ? chalk.green : chalk.yellow;
+					console.log(paint(i18n.__n('integrityVerified', downloadedFiles, { verified: String(verifiedFiles) })));
+				}
+			}
+			if (unverifiedFiles.size) {
+				const unverifiedTitle = chalk.white.bgYellow(i18n.__('status.unverified'));
+				console.log(`\n${unverifiedTitle}:\n${[...unverifiedFiles].join('\n')}`);
 			}
 			if (invalidLinks.size) {
 				const invalidTitle = chalk.white.bgYellow(i18n.__('errors.invalidLinks'));

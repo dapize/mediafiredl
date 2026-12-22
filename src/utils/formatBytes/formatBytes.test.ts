@@ -7,6 +7,11 @@ describe('formatBytes Utility Function', () => {
 		expect(formatBytes(512)).toBe('512.00 Bytes');
 	});
 
+	it('Should correctly format bytes When the value is less than 1 byte', () => {
+		expect(formatBytes(0)).toBe('0.00 Bytes');
+		expect(formatBytes(0.5)).toBe('0.50 Bytes');
+	});
+
 	it('Should correctly format bytes When the value is exactly 1 KiB', () => {
 		expect(formatBytes(1024)).toBe('1.00 KiB');
 	});

@@ -20,6 +20,7 @@ program
 	.option('-H, --headers-file <path>', i18n.__('arguments.headersFile'))
 	.option('--export-default-headers [path]', i18n.__('arguments.exportHeaders'))
 	.option('-B, --buffer-size <number>', i18n.__('arguments.bufferSize'), '64')
+	.option('--no-verify', i18n.__('arguments.noVerify'))
 	.option('--beautify', i18n.__('arguments.beautify'), false)
 	.action(action);
 

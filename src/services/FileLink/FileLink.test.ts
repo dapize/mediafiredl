@@ -312,6 +312,46 @@ describe('FileLink Class Tests', () => {
 		expect(fileLink['isPremium']).toBe(false);
 	});
 
+	it('Should get the hash and the exact size When the API has them', async () => {
+		const hash = 'cbad2af572c1bc565fc397f2d3c8fe9b27475ebcc8bf66f8ae4e13d22dcab3cd';
+		(fetch as Mock).mockResolvedValueOnce(
+			Response.json({ response: { result: 'Success', file_info: { hash: hash.toUpperCase(), size: '29787' } } }),
+		);
+
+		expect(await new FileLink(links[1]).getFileInfo()).toEqual({ hash: { algorithm: 'sha256', value: hash }, size: 29787 });
+		expect((fetch as Mock).mock.calls[0][0]).toBe(
+			'https://www.mediafire.com/api/1.5/file/get_info.php?quick_key=yk4df25tarcjvd7&response_format=json',
+		);
+	});
+
+	it.each([
+		['fails', () => Promise.reject(new Error('timeout'))],
+		['does not return JSON', () => Promise.resolve(new Response('<html></html>'))],
+		['does not know the file', () => Promise.resolve(Response.json({ response: { result: 'Error' } }, { status: 404 }))],
+		['returns empty data', () => Promise.resolve(Response.json({ response: { result: 'Success', file_info: { hash: '', size: '' } } }))],
+	])('Should have no hash and no size When the API %s', async (_case, answer) => {
+		(fetch as Mock).mockImplementationOnce(answer);
+
+		expect(await new FileLink(links[1]).getFileInfo()).toEqual({ hash: null, size: null });
+	});
+
+	it('Should not wait for the API When it takes too long', async () => {
+		(fetch as Mock).mockImplementationOnce(
+			(_url: string, options?: RequestInit) =>
+				new Promise((_resolve, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('timeout')))),
+		);
+
+		const fileLink = new FileLink(links[1]);
+		fileLink['apiTimeout'] = 20;
+
+		expect(await fileLink.getFileInfo()).toEqual({ hash: null, size: null });
+	});
+
+	it('Should not ask the API When the link has no key', async () => {
+		expect(await new FileLink('https://www.mediafire.com/').getFileInfo()).toEqual({ hash: null, size: null });
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		['100% real.zip', '100% real.zip'],
 		['../../outside.zip', '....outside.zip'],

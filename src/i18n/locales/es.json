@@ -12,13 +12,22 @@
 		"beautify": "Devuelve con un formato embellecedor los datos a mostrar para la opción 'inspect'.",
 		"headersFile": "Ruta al archivo de encabezados HTTP personalizados (formato raw o JSON)",
 		"exportHeaders": "Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)",
-		"bufferSize": "Tamaño del buffer en RAM para las descargas (en megabytes)"
+		"bufferSize": "Tamaño del buffer en RAM para las descargas (en megabytes)",
+		"noVerify": "No comprobar la integridad de los archivos descargados"
+	},
+	"status": {
+		"verified": "Verificado",
+		"unverified": "Sin verificar",
+		"retrying": "Reintentando",
+		"corrupted": "Corrupto"
 	},
 	"metadata": {
 		"link": "Enlace",
 		"directLink": "Enlace directo",
 		"fileName": "Nombre del archivo",
-		"size": "Tamaño"
+		"size": "Tamaño",
+		"hash": "Hash",
+		"notAvailable": "No disponible"
 	},
 	"errors": {
 		"notFoundInputFile": "Archivo de entrada no encontrado",
@@ -37,6 +46,8 @@
 		"jsonFormatInvalid": "Formato JSON no válido",
 		"failedLoadHeaders": "No se pudieron cargar los encabezados personalizados",
 		"invalidMaxDownloads": "Número máximo de descargas no válido: {{{value}}}",
+		"hashMismatch": "{{{fileName}}} está corrupto: su hash no coincide con el de MediaFire",
+		"sizeMismatch": "{{{fileName}}} no se guardó completo en el disco",
 		"emptyResponse": "Respuesta vacía para",
 		"gettingFolderKey": "Error al obtener la clave de la carpeta",
 		"invalidBufferSize": "Número de tamaño de búfer no válido: {{{value}}}"
@@ -56,6 +67,10 @@
 		"softwareUseful": "Por favor, si ves que este software te resulta útil, déjame una estrella en Github",
 		"operationCancelled": "Operación cancelada por el usuario (Ctrl+C)",
 		"exportCancelled": "¡Exportación cancelada!"
+	},
+	"integrityVerified": {
+		"one": "Integridad verificada: {{{verified}}} de %s archivo",
+		"other": "Integridad verificada: {{{verified}}} de %s archivos"
 	},
 	"answers": {
 		"yes": "Sí",

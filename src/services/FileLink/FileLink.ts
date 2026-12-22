@@ -6,18 +6,24 @@ import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
 
 import { convertToBytes } from '@utils/convertToBytes/index.ts';
 import { decodeHtml } from '@utils/decodeHtml/index.ts';
+import { getHashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
+import { getQuickKey } from '@utils/getQuickKey/index.ts';
 import { getRandomUserAgent } from '@utils/getRandomUserAgent/index.ts';
 import { scrapingHeaders } from '@utils/headers/index.ts';
 import { smartDecode } from '@utils/smartDecode/index.ts';
 
-import type { ILinkDetails } from './FileLink.types.ts';
+import type { IFileHash, IFileInfo, IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
 
 export class FileLink {
+	private apiUrl: string;
+	private apiTimeout: number;
 	private rawLink: string;
 	private directLink: string | null;
 	private isPremium: boolean;
 
 	constructor(link: string) {
+		this.apiUrl = 'https://www.mediafire.com/api/1.5/file/get_info.php';
+		this.apiTimeout = 10_000;
 		this.rawLink = link;
 		this.directLink = null;
 		this.isPremium = false;
@@ -60,6 +66,30 @@ export class FileLink {
 			return await this.extractDetailsFromPremiumLink();
 		}
 		return await this.extractDetailsFromNoPremiumLink();
+	}
+
+	// Optional information: any failure of the API results in null values
+	public async getFileInfo(): Promise<IFileInfo> {
+		const quickKey = getQuickKey(this.rawLink);
+		if (!quickKey) return { hash: null, size: null };
+
+		try {
+			const params = new URLSearchParams({ quick_key: quickKey, response_format: 'json' });
+			const apiResponse = await fetch(`${this.apiUrl}?${params}`, { signal: AbortSignal.timeout(this.apiTimeout) });
+			const { response } = (await apiResponse.json()) as IFileInfoResponse;
+			const size = Number.parseInt(response.file_info?.size ?? '', 10);
+			return {
+				hash: this.parseHash(response.file_info?.hash ?? ''),
+				size: Number.isNaN(size) ? null : size,
+			};
+		} catch (_err) {
+			return { hash: null, size: null };
+		}
+	}
+
+	private parseHash(value: string): IFileHash | null {
+		const algorithm = getHashAlgorithm(value);
+		return algorithm && { algorithm, value: value.toLowerCase() };
 	}
 
 	private async extractDetailsFromNoPremiumLink(retryCount = 0): Promise<ILinkDetails> {

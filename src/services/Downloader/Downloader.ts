@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Events from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,17 +8,28 @@ import { pipeline } from 'node:stream/promises';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
-import { FileLink, type ILinkDetails } from '@services/FileLink/index.ts';
+import { FileLink } from '@services/FileLink/index.ts';
 import { FolderLink } from '@services/FolderLink/index.ts';
 
-import { ProgressBar } from '@helpers/ProgressBar/index.ts';
+import { type FileStatus, ProgressBar } from '@helpers/ProgressBar/index.ts';
 
 import { checkAndCreateFolder } from '@utils/checkAndCreateFolder/index.ts';
 import { convertMsToTime } from '@utils/convertMsToTime/index.ts';
 import { formatBytes } from '@utils/formatBytes/index.ts';
+import type { HashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
+import { getUniquePath } from '@utils/getUniquePath/index.ts';
 import { downloadHeaders, type IHeaders } from '@utils/headers/index.ts';
 
-import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IWriteDiskArgs } from './Downloader.types.ts';
+import type {
+	ICustomSingleBar,
+	IDownloaderConfig,
+	IDownloaderResult,
+	IFileMetadata,
+	ILinkQueue,
+	IMetadata,
+	ISaveFileArgs,
+	IWriteDiskArgs,
+} from './Downloader.types.ts';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;
@@ -27,6 +39,10 @@ export class Downloader extends Events {
 	private invalidLinks: Set<string>;
 	private failedLinks: Map<string, string>;
 	private downloadedFiles: number;
+	private verifiedFiles: number;
+	private unverifiedFiles: Set<string>;
+	private usedPaths: Set<string>;
+	private verify: boolean;
 	private inspect: boolean;
 	private beautify: boolean;
 	private currentHeaders: IHeaders;
@@ -43,6 +59,10 @@ export class Downloader extends Events {
 		this.invalidLinks = new Set();
 		this.failedLinks = new Map();
 		this.downloadedFiles = 0;
+		this.verifiedFiles = 0;
+		this.unverifiedFiles = new Set();
+		this.usedPaths = new Set();
+		this.verify = config.verify ?? true;
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
 	}
@@ -88,22 +108,27 @@ export class Downloader extends Events {
 
 	private async processFileLink(link: string, output: string): Promise<void> {
 		const linkMetadata = await this.getMetadata(link);
-		if (!linkMetadata) return;
+		if (!linkMetadata) {
+			this.invalidLinks.add(link);
+			return;
+		}
 
 		if (this.inspect) {
 			return this.showMetadata({ ...linkMetadata, link });
 		}
 
-		await this.downloadFileLink(linkMetadata, output);
+		await this.downloadFileLink(link, linkMetadata, output);
 	}
 
-	private showMetadata({ link, url, fileName, size }: IMetadata) {
+	private showMetadata({ link, url, fileName, size, hash }: IMetadata) {
 		if (this.beautify) {
+			const hashText = hash ? `${hash.value} (${hash.algorithm.toUpperCase()})` : i18n.__('metadata.notAvailable');
 			return console.log(
 				`${chalk.magenta(`${i18n.__('metadata.link')}:`)} ${link}\n` +
 					`${chalk.cyanBright(`${i18n.__('metadata.directLink')}:`)} ${url}\n` +
 					`${chalk.greenBright(`${i18n.__('metadata.fileName')}:`)} ${fileName}\n` +
-					`${chalk.blue(`${i18n.__('metadata.size')}:`)} ${formatBytes(size)}\n`,
+					`${chalk.blue(`${i18n.__('metadata.size')}:`)} ${formatBytes(size)}\n` +
+					`${chalk.yellow(`${i18n.__('metadata.hash')}:`)} ${hashText}\n`,
 			);
 		}
 		const jsonFormat = {
@@ -111,21 +136,69 @@ export class Downloader extends Events {
 			directLink: url,
 			fileName: fileName,
 			size: size,
+			hash: hash?.value ?? null,
+			hashAlgorithm: hash?.algorithm ?? null,
 		};
 		console.log(JSON.stringify(jsonFormat));
 	}
 
-	private async getMetadata(link: string): Promise<ILinkDetails | null> {
+	private async getMetadata(link: string): Promise<IFileMetadata | null> {
 		const fileLink = new FileLink(link);
 		const isAvailable = await fileLink.isAvailable();
-		if (!isAvailable) {
-			this.invalidLinks.add(link);
-			return null;
+		if (!isAvailable) return null;
+		if (!this.verify && !this.inspect) {
+			return { ...(await fileLink.getDetails()), hash: null };
 		}
-		return await fileLink.getDetails();
+
+		// The page only has the rounded size, the API has the exact one
+		const [details, info] = await Promise.all([fileLink.getDetails(), fileLink.getFileInfo()]);
+		return { ...details, size: info.size ?? details.size, hash: info.hash };
 	}
 
-	private async downloadFileLink({ url, fileName, size }: ILinkDetails, output: string): Promise<void> {
+	private async downloadFileLink(link: string, metadata: IFileMetadata, output: string): Promise<void> {
+		const responseBody = await this.requestFile(metadata);
+		// Different links can share the file name and the output folder
+		const filePath = getUniquePath(path.resolve(output, metadata.fileName), this.usedPaths);
+		this.usedPaths.add(filePath);
+		const progressBar = this.newProgressBar(path.basename(filePath), metadata.size);
+		try {
+			const isIntact = await this.saveFile({ metadata, responseBody, filePath, progressBar });
+			if (!isIntact) await this.retryDownload(link, metadata, filePath, progressBar);
+		} finally {
+			progressBar.instance.stop();
+		}
+
+		this.downloadedFiles += 1;
+		if (!this.verify) return;
+		if (metadata.hash) {
+			this.verifiedFiles += 1;
+			progressBar.setStatus('verified', metadata.hash.algorithm);
+		} else {
+			this.unverifiedFiles.add(link);
+			progressBar.setStatus('unverified');
+		}
+	}
+
+	// Requests the direct link and the hash again: the previous ones can be expired or outdated
+	private async retryDownload(link: string, previous: IFileMetadata, filePath: string, progressBar: ICustomSingleBar): Promise<void> {
+		progressBar.setStatus('retrying');
+		progressBar.restart(previous.size);
+		const corruptedError = new Error(i18n.__('errors.hashMismatch', { fileName: path.basename(filePath) }));
+		try {
+			const current = await this.getMetadata(link);
+			if (!current) throw corruptedError;
+			const metadata = { ...current, hash: current.hash ?? previous.hash };
+			const responseBody = await this.requestFile(metadata);
+			progressBar.restart(metadata.size);
+			const isIntact = await this.saveFile({ metadata, responseBody, filePath, progressBar });
+			if (!isIntact) throw corruptedError;
+		} catch (error) {
+			progressBar.setStatus('corrupted');
+			throw error;
+		}
+	}
+
+	private async requestFile({ url, fileName }: IFileMetadata): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
 		const response = await fetch(url, {
 			headers: this.currentHeaders,
 		});
@@ -141,35 +214,31 @@ export class Downloader extends Events {
 		if (!response.body) {
 			throw new Error(`${i18n.__('errors.emptyResponse')}: ${fileName} ${url}`);
 		}
-
-		const absolutePath = path.resolve(output);
-		checkAndCreateFolder(absolutePath);
-		const filePath = path.join(absolutePath, fileName);
-
-		const progressBar = this.newProgressBar(fileName, size);
-
-		await this.writeToDisk({
-			responseBody: response.body,
-			filePath,
-			progressBar,
-		});
-
-		this.downloadedFiles += 1;
+		return response.body;
 	}
 
-	private newProgressBar(fileName: string, totalSize: number) {
-		const startTime = performance.now();
+	// Returns false, without leaving the file on disk, when its hash is not the one that MediaFire has
+	private async saveFile({ metadata: { hash }, responseBody, filePath, progressBar }: ISaveFileArgs): Promise<boolean> {
+		checkAndCreateFolder(path.dirname(filePath));
+		const downloadedHash = await this.writeToDisk({ responseBody, filePath, progressBar, algorithm: hash?.algorithm });
+		if (!hash || downloadedHash === hash.value) return true;
+
+		this.deleteFile(filePath);
+		return false;
+	}
+
+	private newProgressBar(fileName: string, initialSize: number): ICustomSingleBar {
+		let startTime = performance.now();
+		let totalSize = initialSize;
 		const progressBar = this.progressBar.multiBar.create(100, 0);
 		progressBar.setTotal(totalSize);
-		const totalSizeFormatted = formatBytes(totalSize);
 
 		return {
 			update: (downloaded: number) => {
 				const elapsedTime = performance.now() - startTime;
 				const elapsedFormated = convertMsToTime(elapsedTime);
-				const speed = downloaded / (elapsedTime / 1000);
-				const eta = (totalSize - downloaded) / (speed || 1);
-				const etaFormated = convertMsToTime(eta * 1000) || '--:--';
+				const speed = downloaded > 0 ? downloaded / (elapsedTime / 1000) : 0;
+				const etaFormated = speed > 0 ? convertMsToTime(((totalSize - downloaded) / speed) * 1000) : '--:--';
 				const downloadedInMiB = (downloaded / 1024 / 1024).toFixed(2);
 				const percentage = totalSize > 0 ? (downloaded / totalSize) * 100 : 0;
 
@@ -177,7 +246,7 @@ export class Downloader extends Events {
 					elapsed: elapsedFormated,
 					percentage,
 					value: formatBytes(downloaded),
-					total: totalSizeFormatted,
+					total: formatBytes(totalSize),
 					speed: `[${formatBytes(speed)}/s]`,
 					eta: etaFormated,
 					fileName,
@@ -187,10 +256,21 @@ export class Downloader extends Events {
 			completed() {
 				this.update(totalSize);
 			},
+			restart(newSize: number) {
+				startTime = performance.now();
+				totalSize = newSize;
+				progressBar.setTotal(totalSize);
+				this.update(0);
+			},
+			setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => {
+				progressBar.update({ status, algorithm });
+			},
 		};
 	}
 
-	private async writeToDisk({ responseBody, filePath, progressBar }: IWriteDiskArgs): Promise<void> {
+	// Returns the hash of the received chunks, calculated while they are written to disk, or null without an algorithm
+	private async writeToDisk({ responseBody, filePath, progressBar, algorithm }: IWriteDiskArgs): Promise<string | null> {
+		const hasher = algorithm ? createHash(algorithm) : null;
 		const fileStream = fs.createWriteStream(filePath);
 		const ramBuffer = new PassThrough({
 			highWaterMark: this.bufferSize * 1024 * 1024,
@@ -200,6 +280,7 @@ export class Downloader extends Events {
 		const progress = new Transform({
 			transform(chunk, _, cb) {
 				downloaded += chunk.length;
+				hasher?.update(chunk);
 				progressBar.update(downloaded);
 				cb(null, chunk);
 			},
@@ -210,18 +291,23 @@ export class Downloader extends Events {
 
 		try {
 			await Promise.all([downloadPromise, writePromise]);
-			progressBar.completed();
-		} catch (error) {
-			if (fs.existsSync(filePath)) {
-				try {
-					fs.unlinkSync(filePath);
-				} catch (_err) {
-					console.warn(`${i18n.__('warnings.deletePartial')}: ${filePath}`);
-				}
+			if (fs.statSync(filePath).size !== downloaded) {
+				throw new Error(i18n.__('errors.sizeMismatch', { fileName: path.basename(filePath) }));
 			}
+			progressBar.completed();
+			return hasher ? hasher.digest('hex') : null;
+		} catch (error) {
+			this.deleteFile(filePath);
 			throw error;
-		} finally {
-			progressBar.instance.stop();
+		}
+	}
+
+	private deleteFile(filePath: string) {
+		if (!fs.existsSync(filePath)) return;
+		try {
+			fs.unlinkSync(filePath);
+		} catch (_err) {
+			console.warn(`${i18n.__('warnings.deletePartial')}: ${filePath}`);
 		}
 	}
 
@@ -238,6 +324,8 @@ export class Downloader extends Events {
 		this.stopProgress();
 		const result: IDownloaderResult = {
 			downloadedFiles: this.downloadedFiles,
+			verifiedFiles: this.verifiedFiles,
+			unverifiedFiles: this.unverifiedFiles,
 			invalidLinks: this.invalidLinks,
 			failedLinks: this.failedLinks,
 		};
@@ -246,6 +334,10 @@ export class Downloader extends Events {
 
 	// Renders the final state of the bars and gives the cursor back to the terminal
 	public stopProgress() {
-		if (this.progressBar.multiBar.isActive) this.progressBar.multiBar.stop();
+		const { multiBar } = this.progressBar;
+		if (!multiBar.isActive) return;
+		// "stop" only draws the lines changed since the last update, and trims them counting their color codes as visible text
+		multiBar.update();
+		multiBar.stop();
 	}
 }

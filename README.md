@@ -46,11 +46,25 @@ Optiones:
   -H, --headers-file <path>     Path to custom HTTP headers file (raw or JSON format)
   --export-default-headers [path]  Export default headers to file (default: ./headers.txt)
   -B, --buffer-size <number>    RAM buffer size for downloads (in megabytes) (default: "64")
+  --no-verify                   Do not check the integrity of the downloaded files
   --beautify                    Returns beautified data to display for the 'inspect' option. (default: false)
   -h, --help                    Show help
 ```
 
 **And voila!** That's all you need to use the **mediafiredl**.
+
+## 🛡️ Integrity check
+
+MediaFire keeps the hash of each file (SHA256, or MD5 for the oldest ones). **mediafiredl** calculates the hash of what it downloads and compares both, so you know that the file was not corrupted on the way:
+
+| Status            | Meaning                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `✔ Verified`      | The hash is the same as the one on MediaFire                                                          |
+| `↻ Retrying`      | The hash was different, so the file is being downloaded once more                                     |
+| `✖ Corrupted`     | The second attempt failed too: the file is deleted and the link is reported in the failed downloads   |
+| `⚠ Not verified`  | The file was downloaded, but MediaFire did not provide its hash                                       |
+
+Use `--no-verify` to disable it, or `--inspect` to see the hash without downloading the file.
 
 ## 📌 Examples
 
