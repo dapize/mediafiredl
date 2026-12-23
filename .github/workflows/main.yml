@@ -38,6 +38,54 @@ jobs:
           path: bin/mediafiredl_linux
           compression-level: 0
 
+  linux_legacy:
+    # Bun needs SSE4.2, so this build uses Node.js to support older x64 CPUs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build step
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          mkdir -p bin dist
+          bun build ./src/cli/commands.ts --target=node --format=cjs --minify --outfile dist/cli.cjs
+          echo '{"main":"dist/cli.cjs","output":"dist/sea.blob","disableExperimentalSEAWarning":true}' > dist/sea-config.json
+          node --experimental-sea-config dist/sea-config.json
+          cp "$(node -p process.execPath)" bin/mediafiredl_linux-legacy
+          strip bin/mediafiredl_linux-legacy
+          npx -y postject@1.0.0-alpha.6 bin/mediafiredl_linux-legacy NODE_SEA_BLOB dist/sea.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+
+      - name: Check that the binary runs on a CPU without SSE4.2
+        # Inside Debian because the system libraries of the Ubuntu runner need a modern CPU (amd64v3)
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/bin:/app:ro" debian:13 bash -c '
+            apt-get update &&
+            apt-get install -y --no-install-recommends qemu-user &&
+            qemu-x86_64 -cpu core2duo /app/mediafiredl_linux-legacy --version
+          '
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-bin-${{ github.job }}
+          path: bin/mediafiredl_linux-legacy
+          compression-level: 0
+
   macos_arm:
     runs-on: macos-15
     steps:
@@ -162,7 +210,7 @@ jobs:
           compression-level: 0
 
   release:
-    needs: [linux, macos_intel, macos_arm, windows_intel, windows_arm]
+    needs: [linux, linux_legacy, macos_intel, macos_arm, windows_intel, windows_arm]
     if: success()
     runs-on: ubuntu-latest
     steps:
@@ -193,6 +241,7 @@ jobs:
           draft: false
           files: |
             artifact/mediafiredl_linux
+            artifact/mediafiredl_linux-legacy
             artifact/mediafiredl_win-arm64.exe
             artifact/mediafiredl_win-x86_64.exe
             artifact/mediafiredl_macos-arm64

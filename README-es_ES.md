@@ -10,7 +10,7 @@
 
 Un programa de terminal simple pero muy útil para descargar archivos y carpetas de mediafire.com, construido con Typescript, Bun y música, disfrutando de la ingeniería inversa.
 
-> 🔔 Actualización 0.5.0 súper importante: MediaFire empezó a bloquear las descargas de muchos archivos comprimidos y las versiones anteriores ya no pueden descargarlos. Actualizar porfa
+> 🔔 Súper importante: usa la versión 0.5.0 o superior (mejor si es [la más reciente](https://github.com/dapize/mediafiredl/releases/latest)). MediaFire empezó a exigir una verificación de Cloudflare en muchos archivos comprimidos y las versiones anteriores ya no pueden descargarlos. Actualizar porfa
 
 ## 📸 Vista previa
 
@@ -25,6 +25,8 @@ Solo tienes que ir a la [página de lanzamiento](https://github.com/dapize/media
 wget -c https://github.com/dapize/mediafiredl/releases/download/v0.6.0/mediafiredl_linux -O mediafiredl
 chmod +x ./mediafiredl
 ```
+
+En procesadores x64 antiguos sin SSE4.2, `mediafiredl_linux` falla con `Illegal instruction` (`Instrucción ilegal`). En ese caso, descarga `mediafiredl_linux-legacy`.
 
 ## ✨ Uso
 
