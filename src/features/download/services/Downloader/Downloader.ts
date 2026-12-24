@@ -5,25 +5,29 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { ProgressBar } from '../../ui/ProgressBar';
+import { type ICustomSingleBar, ProgressBar } from '../../ui/ProgressBar';
 import { formatBytes } from '../../utils/formatBytes';
+import { getLinkId } from '../../utils/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../utils/headers';
+import type { IFileInfo } from '../../utils/parseFileInfo';
 import { FileLink, type IFileMetadata } from '../FileLink';
-import { FileTransfer } from '../FileTransfer';
-import { FolderLink } from '../FolderLink';
-import { LocalFiles } from '../LocalFiles';
+import { CorruptedFileError, FileTransfer } from '../FileTransfer';
+import { FolderLink, type IFolderItem } from '../FolderLink';
+import { type ILocalFile, LocalFiles } from '../LocalFiles';
 import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata } from './Downloader.types.ts';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;
 	private progressBar: ProgressBar;
 	private linkQueue: Set<ILinkQueue>;
+	private addedLinks: Set<string>;
 	private linksProcessing: Set<Promise<void>>;
 	private invalidLinks: Set<string>;
 	private failedLinks: Map<string, string>;
 	private downloadedFiles: number;
 	private verifiedFiles: number;
 	private unverifiedFiles: Set<string>;
+	private skippedFiles: number;
 	private localFiles: LocalFiles;
 	private verify: boolean;
 	private inspect: boolean;
@@ -40,12 +44,14 @@ export class Downloader extends Events {
 		this.beautify = config.beautify || false;
 		this.inspect = config.inspect || false;
 		this.linkQueue = new Set();
+		this.addedLinks = new Set();
 		this.linksProcessing = new Set();
 		this.invalidLinks = new Set();
 		this.failedLinks = new Map();
 		this.downloadedFiles = 0;
 		this.verifiedFiles = 0;
 		this.unverifiedFiles = new Set();
+		this.skippedFiles = 0;
 		this.localFiles = new LocalFiles();
 		this.verify = config.verify ?? true;
 		this.currentHeaders = downloadHeaders;
@@ -59,9 +65,19 @@ export class Downloader extends Events {
 	}
 
 	public addLinks(links: string[], output: string) {
-		links.forEach((link) => {
-			this.linkQueue.add({ link, output });
-		});
+		this.addItems(
+			links.map((link) => ({ link })),
+			output,
+		);
+	}
+
+	private addItems(items: IFolderItem[], output: string) {
+		for (const item of items) {
+			const id = `${output}|${getLinkId(item.link)}`;
+			if (this.addedLinks.has(id)) continue;
+			this.addedLinks.add(id);
+			this.linkQueue.add({ ...item, output });
+		}
 	}
 
 	public startProcessing() {
@@ -77,11 +93,11 @@ export class Downloader extends Events {
 	private processLinks() {
 		const [firstLink] = this.linkQueue;
 		this.linkQueue.delete(firstLink);
-		const { link, output } = firstLink;
+		const { link } = firstLink;
 
 		const linkProcessor = link.includes('/folder/') ? this.extractFolderLinks : this.processFileLink;
 		const processorPromise = linkProcessor
-			.call(this, link, output)
+			.call(this, firstLink)
 			.catch((error: unknown) => {
 				this.failedLinks.set(link, error instanceof Error ? error.message : String(error));
 			})
@@ -93,18 +109,45 @@ export class Downloader extends Events {
 		this.linksProcessing.add(processorPromise);
 	}
 
-	private async processFileLink(link: string, output: string): Promise<void> {
-		const linkMetadata = await this.getMetadata(link);
-		if (!linkMetadata) {
-			this.invalidLinks.add(link);
+	private async processFileLink({ link, output, info }: ILinkQueue): Promise<void> {
+		if (this.inspect) {
+			const metadata = await this.getMetadata(link);
+			if (!metadata) this.invalidLinks.add(link);
+			else this.showMetadata({ ...metadata, link });
 			return;
 		}
 
-		if (this.inspect) {
-			return this.showMetadata({ ...linkMetadata, link });
+		const knownInfo = info ?? (await new FileLink(link).getFileInfo());
+		const file = knownInfo ?? (await this.getMetadata(link));
+		if (!file) {
+			this.invalidLinks.add(link);
+			return;
 		}
+		await this.processFile(link, output, { ...file, hash: this.verify ? file.hash : null });
+	}
 
-		await this.downloadFileLink(link, linkMetadata, output);
+	private async processFile(link: string, output: string, file: IFileInfo & { url?: string }): Promise<void> {
+		const progressBar = this.progressBar.addFile(file.fileName, file.size);
+		progressBar.update(0);
+		progressBar.setStatus('checking');
+		try {
+			const localFile = await this.localFiles.find(link, output, file);
+			progressBar.setFileName(path.basename(localFile.filePath));
+			if (localFile.isComplete) {
+				progressBar.restart(file.size, file.size);
+				progressBar.setStatus('skipped');
+				this.skippedFiles += 1;
+				return;
+			}
+			const url = localFile.partialFile?.metadata.directLink ?? file.url ?? (await this.getMetadata(link, file))?.url;
+			if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
+			await this.downloadFile(link, { ...file, url }, localFile, progressBar);
+		} catch (error) {
+			progressBar.setStatus(error instanceof CorruptedFileError ? 'corrupted' : 'failed');
+			throw error;
+		} finally {
+			progressBar.instance.stop();
+		}
 	}
 
 	private showMetadata({ link, url, fileName, size, hash }: IMetadata) {
@@ -129,40 +172,33 @@ export class Downloader extends Events {
 		console.log(JSON.stringify(jsonFormat));
 	}
 
-	private async getMetadata(link: string): Promise<IFileMetadata | null> {
+	private async getMetadata(link: string, knownInfo?: IFileInfo): Promise<IFileMetadata | null> {
 		const fileLink = new FileLink(link);
 		const isAvailable = await fileLink.isAvailable();
 		if (!isAvailable) return null;
-		if (!this.verify && !this.inspect) {
-			return { ...(await fileLink.getDetails()), hash: null };
-		}
 
-		// The page only has the rounded size, the API has the exact one
-		const [details, info] = await Promise.all([fileLink.getDetails(), fileLink.getFileInfo()]);
-		return { ...details, size: info.size ?? details.size, hash: info.hash };
+		const [details, info] = await Promise.all([fileLink.getDetails(), knownInfo ?? fileLink.getFileInfo()]);
+		if (info) return { ...info, url: details.url };
+		return { ...details, size: await fileLink.getExactSize(details), hash: null };
 	}
 
-	private async downloadFileLink(link: string, metadata: IFileMetadata, output: string): Promise<void> {
-		const { filePath, partialFile } = this.localFiles.find(link, output, metadata.fileName);
+	private async downloadFile(link: string, metadata: IFileMetadata, localFile: ILocalFile, progressBar: ICustomSingleBar): Promise<void> {
+		const { filePath, partialFile } = localFile;
 		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
-		const progressBar = this.progressBar.addFile(path.basename(filePath), metadata.size);
-		try {
-			const transfer = new FileTransfer({
-				link,
-				filePath,
-				metadata: { ...metadata, hash },
-				partialFile,
-				progressBar,
-				headers: this.currentHeaders,
-				bufferSize: this.bufferSize,
-				retryDelay: this.retryDelay,
-				stallTimeout: this.stallTimeout,
-				getMetadata: () => this.getMetadata(link),
-			});
-			await transfer.run();
-		} finally {
-			progressBar.instance.stop();
-		}
+		progressBar.setStatus();
+		const transfer = new FileTransfer({
+			link,
+			filePath,
+			metadata: { ...metadata, hash },
+			partialFile,
+			progressBar,
+			headers: this.currentHeaders,
+			bufferSize: this.bufferSize,
+			retryDelay: this.retryDelay,
+			stallTimeout: this.stallTimeout,
+			getMetadata: () => this.getMetadata(link),
+		});
+		await transfer.run();
 
 		this.downloadedFiles += 1;
 		if (!this.verify) return;
@@ -175,12 +211,12 @@ export class Downloader extends Events {
 		}
 	}
 
-	private async extractFolderLinks(link: string, output: string): Promise<void> {
+	private async extractFolderLinks({ link, output }: ILinkQueue): Promise<void> {
 		const folderLink = new FolderLink(link);
-		const links = await folderLink.getLinks();
+		const items = await folderLink.getItems();
 		const folderName = folderLink.getFolderName();
 		const finalPath = path.resolve(output, folderName);
-		this.addLinks(links, finalPath);
+		this.addItems(items, finalPath);
 	}
 
 	private checkToCompleted() {
@@ -190,6 +226,7 @@ export class Downloader extends Events {
 			downloadedFiles: this.downloadedFiles,
 			verifiedFiles: this.verifiedFiles,
 			unverifiedFiles: this.unverifiedFiles,
+			skippedFiles: this.skippedFiles,
 			invalidLinks: this.invalidLinks,
 			failedLinks: this.failedLinks,
 		};

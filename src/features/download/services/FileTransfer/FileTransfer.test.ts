@@ -11,8 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@i18n/i18n.ts';
 
 import { ProgressBar } from '../../ui/ProgressBar';
+import type { IFileHash } from '../../utils/parseFileInfo';
 import { headerSize } from '../../utils/partialFormat';
-import type { IFileHash, IFileMetadata } from '../FileLink';
+import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
 import { FileTransfer } from './FileTransfer.ts';
 import type { IFileTransferConfig } from './FileTransfer.types.ts';
@@ -99,7 +100,7 @@ describe('FileTransfer', () => {
 
 	const createTransfer = (config: Partial<IFileTransferConfig> = {}) => {
 		const progressBar = new ProgressBar({}).addFile('pack.bin', served.length);
-		vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => statuses.push(status));
+		vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => statuses.push(String(status)));
 		return new FileTransfer({
 			link,
 			filePath: filePath(),
@@ -134,7 +135,7 @@ describe('FileTransfer', () => {
 		['is empty', Buffer.alloc(0)],
 	])('Should leave only the real file When it %s', async (_case, data) => {
 		served = data;
-		expect(await createTransfer().run()).toBe(filePath());
+		await createTransfer().run();
 		expectFinished(data);
 		expect(ranges).toEqual([undefined]);
 		expect(statuses).toEqual([]);
@@ -184,7 +185,7 @@ describe('FileTransfer', () => {
 		await expect(createTransfer().run()).rejects.toThrow(i18n.__('errors.connectionLost', { reason: '' }).slice(0, 10));
 
 		expect(ranges).toHaveLength(6);
-		expect(statuses.at(-1)).toBe('failed');
+		expect(statuses.at(-1)).toBe('resuming');
 		expect(fs.readdirSync(folder)).toEqual(['pack.bin.mfdl']);
 		const partialFile = PartialFile.open(partialPath());
 		expect(partialFile?.downloaded).toBe(90_000);
@@ -205,6 +206,14 @@ describe('FileTransfer', () => {
 		await expect(createTransfer({ partialFile }).run()).rejects.toThrow('ENOSPC');
 		expect(ranges).toHaveLength(2);
 		expect(PartialFile.open(partialPath())?.downloaded).toBe(50_000);
+	});
+
+	it('Should not replace a file When the final path is another one', async () => {
+		const partialFile = createPartial(100_000);
+		fs.writeFileSync(filePath(), 'mine');
+		await createTransfer({ partialFile, filePath: path.join(folder, 'pack (1).bin') }).run();
+		expect(fs.readdirSync(folder).sort()).toEqual(['pack (1).bin', 'pack.bin']);
+		expect(fs.readFileSync(filePath(), 'utf8')).toBe('mine');
 	});
 
 	describe('Partial file', () => {

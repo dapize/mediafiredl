@@ -59,15 +59,13 @@ export class PartialFile {
 	}
 
 	// Replaces the header with the first bytes of the real file, which takes its final name
-	public finish(start: Buffer, size: number): string {
-		const { filePath } = this;
+	public finish(start: Buffer, size: number, filePath: string): void {
 		if (size > headerSize && this.downloaded !== size) {
 			throw new Error(i18n.__('errors.sizeMismatch', { fileName: path.basename(filePath) }));
 		}
 		this.writeStart(start);
 		fs.truncateSync(this.path, size);
 		fs.renameSync(this.path, filePath);
-		return filePath;
 	}
 
 	public deleteIfEmpty(): void {

@@ -2,7 +2,8 @@ import type { SingleBar } from 'cli-progress';
 
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
-export type FileStatus = 'resuming' | 'reconnecting' | 'changed' | 'retrying' | 'verified' | 'unverified' | 'corrupted' | 'failed';
+export type FileStatus =
+	'checking' | 'resuming' | 'reconnecting' | 'changed' | 'retrying' | 'verified' | 'unverified' | 'corrupted' | 'failed' | 'skipped';
 
 export interface IProgressBarConfig {
 	details?: boolean;
@@ -24,6 +25,7 @@ export interface ICustomSingleBar {
 	completed: () => void;
 	update: (downloaded: number) => void;
 	restart: (totalSize: number, downloaded: number) => void;
-	setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => void;
+	setFileName: (fileName: string) => void;
+	setStatus: (status?: FileStatus, algorithm?: HashAlgorithm) => void;
 	instance: SingleBar;
 }

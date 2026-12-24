@@ -155,6 +155,127 @@ describe('Downloader', () => {
 		expect(calls).toEqual(['update', 'stop']);
 	});
 
+	describe('Files on disk', () => {
+		const files: Record<string, Uint8Array<ArrayBuffer>> = {
+			one: new Uint8Array(6000).fill(1),
+			two: new Uint8Array(7000).fill(2),
+			three: new Uint8Array(8000).fill(3),
+		};
+		const getApiFile = (name: string) => ({
+			filename: `${name}.bin`,
+			size: String(files[name].length),
+			hash: createHash('sha256').update(files[name]).digest('hex'),
+		});
+		const getLink = (name: string) => `https://www.mediafire.com/file/${name}/${name}.bin/file`;
+		const links = Object.keys(files).map(getLink);
+		let requests: string[];
+
+		beforeEach(() => {
+			requests = [];
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				const range = new Headers(options.headers).get('Range');
+				const name = Object.keys(files).find((fileName) => url.includes(fileName)) as string;
+				if (url.includes('get_content')) {
+					const isFiles = url.includes('content_type=files');
+					const items = Object.keys(files).map((key) => ({ ...getApiFile(key), links: { normal_download: getLink(key) } }));
+					return Response.json({ response: { folder_content: isFiles ? { files: items } : { folders: [] } } });
+				}
+				if (url.includes('get_info')) {
+					requests.push(`api ${name}`);
+					return Response.json({ response: { file_info: getApiFile(name) } });
+				}
+				if (url.includes('www.')) {
+					requests.push(`page ${name}`);
+					return new Response(null, { status: 302, headers: { location: `https://download1.mediafire.com/${name}` } });
+				}
+				const [start, end] = range ? range.slice('bytes='.length).split('-').map(Number) : [0, 0];
+				const content = files[name].slice(start, end ? end + 1 : undefined);
+				if (options.method !== 'HEAD') requests.push(`file ${name} ${start}`);
+				return new Response(options.method === 'HEAD' ? null : content, {
+					status: range ? 206 : 200,
+					headers: {
+						'Content-Disposition': `attachment; filename="${name}.bin"`,
+						'Content-Length': String(content.length),
+						'Content-Range': `bytes ${start}-/${files[name].length}`,
+					},
+				});
+			}) as Mock;
+		});
+
+		const save = (name: string, folder = output) => {
+			fs.mkdirSync(folder, { recursive: true });
+			fs.writeFileSync(path.join(folder, `${name}.bin`), files[name]);
+		};
+		const savePartial = (name: string, downloaded: number) => {
+			const { hash: value, size, filename: fileName } = getApiFile(name);
+			PartialFile.create(path.join(output, `${name}.bin`), {
+				link: getLink(name),
+				directLink: `https://download1.mediafire.com/${name}`,
+				quickKey: name,
+				fileName,
+				size: Number(size),
+				hash: { algorithm: 'sha256', value },
+				startedAt: '',
+			});
+			fs.appendFileSync(path.join(output, `${name}.bin.mfdl`), files[name].slice(4096, downloaded));
+		};
+		const expectAllFiles = (folder = output) => {
+			expect(fs.readdirSync(folder).sort()).toEqual(['one.bin', 'three.bin', 'two.bin']);
+			for (const name of Object.keys(files)) {
+				expect(Buffer.compare(fs.readFileSync(path.join(folder, `${name}.bin`)), files[name])).toBe(0);
+			}
+		};
+
+		it('Should skip, continue and download the files When a list is repeated', async () => {
+			save('one');
+			savePartial('two', 5000);
+			const { downloadedFiles, verifiedFiles, skippedFiles, failedLinks } = await download(links, { concurrencyLimit: 1 });
+
+			expect({ downloadedFiles, verifiedFiles, skippedFiles, failed: failedLinks.size }).toEqual({
+				downloadedFiles: 2,
+				verifiedFiles: 2,
+				skippedFiles: 1,
+				failed: 0,
+			});
+			expect(requests).toEqual(['api one', 'api two', 'file two 0', 'file two 5000', 'api three', 'page three', 'file three 0']);
+			expectAllFiles();
+		});
+
+		it('Should not request each file When the content of the folder already has its information', async () => {
+			const folder = path.join(output, 'Pack');
+			for (const name of Object.keys(files)) save(name, folder);
+			const { downloadedFiles, skippedFiles } = await download(['https://www.mediafire.com/folder/abc123/Pack']);
+
+			expect({ downloadedFiles, skippedFiles }).toEqual({ downloadedFiles: 0, skippedFiles: 3 });
+			expect(requests).toEqual([]);
+			expectAllFiles(folder);
+		});
+
+		it('Should skip the file by its exact size When the API fails', async () => {
+			save('one');
+			const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				if (url.includes('get_info')) throw new Error('timeout');
+				return answer(url, options);
+			}) as Mock;
+			expect((await download([getLink('one')])).skippedFiles).toBe(1);
+			expect(fs.readdirSync(output)).toEqual(['one.bin']);
+		});
+
+		it('Should keep the file of the user When it has the same name and another content', async () => {
+			fs.writeFileSync(path.join(output, 'one.bin'), 'mine');
+			await download([getLink('one')]);
+			expect(fs.readdirSync(output).sort()).toEqual(['one (1).bin', 'one.bin']);
+			expect(fs.readFileSync(path.join(output, 'one.bin'), 'utf8')).toBe('mine');
+		});
+
+		it('Should download the file once When its link is repeated', async () => {
+			const { downloadedFiles, skippedFiles } = await download([getLink('one'), getLink('one'), 'https://www.mediafire.com/?one']);
+			expect({ downloadedFiles, skippedFiles }).toEqual({ downloadedFiles: 1, skippedFiles: 0 });
+			expect(fs.readdirSync(output)).toEqual(['one.bin']);
+		});
+	});
+
 	describe('Integrity', () => {
 		const link = 'https://www.mediafire.com/file/pack';
 		const filePath = () => path.join(output, 'pack.bin');
@@ -174,7 +295,7 @@ describe('Downloader', () => {
 				if (url.includes('get_info')) {
 					const hash = hashes[Math.min(requests.api++, hashes.length - 1)];
 					if (hash instanceof Error) throw hash;
-					return Response.json({ response: { result: 'Success', file_info: { hash, size: String(size) } } });
+					return Response.json({ response: { result: 'Success', file_info: { filename: 'pack.bin', hash, size: String(size) } } });
 				}
 				if (url === link || options.method === 'HEAD') return fakeFetch(url, options);
 				return new Response(bodies[Math.min(requests.file++, bodies.length - 1)]);
@@ -219,7 +340,8 @@ describe('Downloader', () => {
 			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
 				const name = url.includes('first') ? 'first' : 'second';
 				if (url.includes('get_info')) {
-					return Response.json({ response: { result: 'Success', file_info: { hash: getHash(contents[name]) } } });
+					const file = { filename: 'pack.bin', hash: getHash(contents[name]), size: String(contents[name].length) };
+					return Response.json({ response: { result: 'Success', file_info: file } });
 				}
 				if (url.includes('/file/')) return fakeFetch(url, options);
 				return new Response(options.method === 'HEAD' ? null : contents[name], {
@@ -273,7 +395,8 @@ describe('Downloader', () => {
 			});
 
 			// The status is the only update that does not have the progress as its first argument
-			expect(updates.map(([first]) => first).filter((first) => typeof first === 'object')).toEqual(expected);
+			const statuses = updates.map(([first]) => first).filter((first) => typeof first === 'object');
+			expect(statuses).toEqual([{ status: 'checking' }, {}, ...expected]);
 		});
 
 		it.each([
@@ -289,7 +412,7 @@ describe('Downloader', () => {
 			expect(fs.statSync(filePath()).size).toBe(FILE_SIZE);
 		});
 
-		it('Should not ask for the hash When the verification is disabled', async () => {
+		it('Should not check the hash When the verification is disabled', async () => {
 			const requests = mockServer({ hashes: [SHA256], bodies: [corrupted] });
 			const { downloadedFiles, verifiedFiles, unverifiedFiles } = await download([link], { verify: false });
 
@@ -298,7 +421,7 @@ describe('Downloader', () => {
 				verifiedFiles: 0,
 				unverified: 0,
 			});
-			expect(requests).toEqual({ api: 0, file: 1 });
+			expect(requests).toEqual({ api: 1, file: 1 });
 		});
 
 		it.each([

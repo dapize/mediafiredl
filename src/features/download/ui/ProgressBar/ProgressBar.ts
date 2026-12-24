@@ -11,7 +11,7 @@ import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types.ts';
 
 export class ProgressBar {
-	private static readonly activeStatuses: FileStatus[] = ['resuming', 'reconnecting', 'changed', 'retrying'];
+	private static readonly activeStatuses: FileStatus[] = ['checking', 'resuming', 'reconnecting', 'changed', 'retrying'];
 
 	private details: boolean;
 	public multiBar: MultiBar;
@@ -30,7 +30,8 @@ export class ProgressBar {
 		);
 	}
 
-	public addFile(fileName: string, initialSize: number): ICustomSingleBar {
+	public addFile(initialName: string, initialSize: number): ICustomSingleBar {
+		let fileName = initialName;
 		let startTime = performance.now();
 		let totalSize = initialSize;
 		let previouslyDownloaded = 0;
@@ -69,7 +70,10 @@ export class ProgressBar {
 				progressBar.setTotal(totalSize);
 				this.update(downloaded);
 			},
-			setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => {
+			setFileName: (newName: string) => {
+				fileName = newName;
+			},
+			setStatus: (status?: FileStatus, algorithm?: HashAlgorithm) => {
 				progressBar.update({ status, algorithm });
 			},
 		};
@@ -86,6 +90,7 @@ export class ProgressBar {
 
 		const isFinished = status !== undefined && !ProgressBar.activeStatuses.includes(status);
 		const info: string[] = [];
+		if (status === 'skipped') return `${progress} ${this.formatStatus(status)}`;
 		if (this.details) {
 			const timeInfo = isFinished ? `[Elap: ${elapsed}]` : `[Elap: ${elapsed} | ETA: ${eta}]`;
 			info.push(chalk.yellow(`(${value} / ${total})`), chalk.magenta(speed), chalk.cyanBright(timeInfo));
@@ -104,12 +109,14 @@ export class ProgressBar {
 		const styles = {
 			verified: chalk.green(`✔ ${i18n.__('status.verified')}`),
 			unverified: chalk.yellow(`⚠ ${i18n.__('status.unverified')}`),
+			checking: chalk.cyanBright(`↻ ${i18n.__('status.checking')}`),
 			resuming: chalk.cyanBright(`↻ ${i18n.__('status.resuming')}`),
 			reconnecting: chalk.yellow(`↻ ${i18n.__('status.reconnecting')}`),
 			changed: chalk.yellow(`↻ ${i18n.__('status.changed')}`),
 			retrying: chalk.yellow(`↻ ${i18n.__('status.retrying')}`),
 			corrupted: chalk.red(`✖ ${i18n.__('status.corrupted')}`),
 			failed: chalk.red(`✖ ${i18n.__('status.failed')}`),
+			skipped: chalk.green(`✔ ${i18n.__('status.skipped')}`),
 		};
 		return styles[status];
 	}

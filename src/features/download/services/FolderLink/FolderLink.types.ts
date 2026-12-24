@@ -1,4 +1,11 @@
-export interface IMediaFireFile {
+import type { IApiFile, IFileInfo } from '../../utils/parseFileInfo';
+
+export interface IFolderItem {
+	link: string;
+	info?: IFileInfo | null;
+}
+
+export interface IMediaFireFile extends IApiFile {
 	links: {
 		normal_download: string;
 	};

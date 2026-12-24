@@ -16,6 +16,7 @@
 		"noVerify": "No comprobar la integridad de los archivos descargados"
 	},
 	"status": {
+		"checking": "Comprobando",
 		"resuming": "Reanudando",
 		"reconnecting": "Reconectando",
 		"changed": "Cambió en MediaFire, empezando de cero",
@@ -23,7 +24,8 @@
 		"unverified": "Sin verificar",
 		"retrying": "Reintentando",
 		"corrupted": "Corrupto",
-		"failed": "Fallido"
+		"failed": "Fallido",
+		"skipped": "Ya descargado"
 	},
 	"metadata": {
 		"link": "Enlace",
@@ -88,6 +90,10 @@
 	"integrityVerified": {
 		"one": "Integridad verificada: {{{verified}}} de %s archivo",
 		"other": "Integridad verificada: {{{verified}}} de %s archivos"
+	},
+	"alreadyDownloaded": {
+		"one": "Ya estaba descargado: %s archivo",
+		"other": "Ya estaban descargados: %s archivos"
 	},
 	"upgrade": {
 		"description": "Actualiza mediafiredl a la última versión",

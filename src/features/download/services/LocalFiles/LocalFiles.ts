@@ -1,13 +1,16 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { getCopyPaths } from '../../utils/getCopyPaths';
+import { getFileHash } from '../../utils/getFileHash';
 import { getLinkId } from '../../utils/getLinkId';
 import { getUniquePath } from '../../utils/getUniquePath';
+import type { IFileInfo } from '../../utils/parseFileInfo';
 import { partialExtension } from '../../utils/partialFormat';
 import { PartialFile } from '../PartialFile';
 import type { ILocalFile } from './LocalFiles.types.ts';
 
-// Decides where each file is saved, according to what is already on disk
+// Decides where each file is saved, according to what is already on disk. It never chooses the path of an existing file
 export class LocalFiles {
 	private usedPaths: Set<string>;
 
@@ -15,13 +18,34 @@ export class LocalFiles {
 		this.usedPaths = new Set();
 	}
 
-	public find(link: string, output: string, fileName: string): ILocalFile {
-		const wantedPath = path.resolve(output, fileName);
+	public async find(link: string, output: string, info: IFileInfo): Promise<ILocalFile> {
+		const wantedPath = path.resolve(output, info.fileName);
+		const completePath = await this.findCompleteFile(wantedPath, info);
+		if (completePath) {
+			this.usedPaths.add(completePath);
+			return { filePath: completePath, isComplete: true, partialFile: null };
+		}
+
 		const partialFile = this.findPartialFile(link, wantedPath);
-		// Different links can share the file name and the output folder
-		const filePath = partialFile?.filePath ?? getUniquePath(wantedPath, (copyPath) => this.isTaken(copyPath));
+		if (partialFile) this.usedPaths.add(partialFile.filePath);
+		const isFree = partialFile && !fs.existsSync(partialFile.filePath);
+		const filePath = isFree ? partialFile.filePath : getUniquePath(wantedPath, (copyPath) => this.isTaken(copyPath));
 		this.usedPaths.add(filePath);
-		return { filePath, partialFile };
+		return { filePath, isComplete: false, partialFile };
+	}
+
+	private async findCompleteFile(wantedPath: string, info: IFileInfo): Promise<string | null> {
+		for (const copyPath of getCopyPaths(wantedPath)) {
+			const isSame = !this.usedPaths.has(copyPath) && (await this.isSameFile(copyPath, info));
+			// Another link can have taken it while its hash was being calculated
+			if (isSame && !this.usedPaths.has(copyPath)) return copyPath;
+		}
+		return null;
+	}
+
+	private async isSameFile(filePath: string, { size, hash }: IFileInfo): Promise<boolean> {
+		if (fs.statSync(filePath, { throwIfNoEntry: false })?.size !== size) return false;
+		return !hash || (await getFileHash(filePath, hash.algorithm)) === hash.value;
 	}
 
 	private findPartialFile(link: string, wantedPath: string): PartialFile | null {
@@ -33,6 +57,6 @@ export class LocalFiles {
 	}
 
 	private isTaken(filePath: string): boolean {
-		return this.usedPaths.has(filePath) || PartialFile.open(`${filePath}${partialExtension}`) !== null;
+		return this.usedPaths.has(filePath) || fs.existsSync(filePath) || PartialFile.open(`${filePath}${partialExtension}`) !== null;
 	}
 }

@@ -1,4 +1,4 @@
-import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
+import type { IApiFile, IFileInfo } from '../../utils/parseFileInfo';
 
 export interface ILinkDetails {
 	fileName: string;
@@ -6,26 +6,13 @@ export interface ILinkDetails {
 	size: number;
 }
 
-export interface IFileHash {
-	algorithm: HashAlgorithm;
-	value: string;
-}
-
-export interface IFileMetadata extends ILinkDetails {
-	hash: IFileHash | null;
-}
-
-export interface IFileInfo {
-	hash: IFileHash | null;
-	size: number | null;
+export interface IFileMetadata extends IFileInfo {
+	url: string;
 }
 
 export interface IFileInfoResponse {
 	response: {
 		result: 'Success' | 'Error';
-		file_info?: {
-			hash?: string;
-			size?: string;
-		};
+		file_info?: IApiFile;
 	};
 }

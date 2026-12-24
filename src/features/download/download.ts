@@ -66,7 +66,8 @@ export const download = async (
 
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
-		downloader.on('completed', ({ downloadedFiles, verifiedFiles, unverifiedFiles, invalidLinks, failedLinks }: IDownloaderResult) => {
+		downloader.on('completed', (result: IDownloaderResult) => {
+			const { downloadedFiles, verifiedFiles, unverifiedFiles, skippedFiles, invalidLinks, failedLinks } = result;
 			if (!inspect && downloadedFiles) {
 				const completedTitle = chalk.white.bgGreen(i18n.__('messages.downloadCompleted'));
 				console.log(`\n${completedTitle}`);
@@ -75,6 +76,7 @@ export const download = async (
 					console.log(paint(i18n.__n('integrityVerified', downloadedFiles, { verified: String(verifiedFiles) })));
 				}
 			}
+			if (skippedFiles) console.log(`${downloadedFiles ? '' : '\n'}${chalk.green(i18n.__n('alreadyDownloaded', skippedFiles))}`);
 			if (unverifiedFiles.size) {
 				const unverifiedTitle = chalk.white.bgYellow(i18n.__('status.unverified'));
 				console.log(`\n${unverifiedTitle}:\n${[...unverifiedFiles].join('\n')}`);

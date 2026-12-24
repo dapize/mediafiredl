@@ -4,15 +4,15 @@ import { i18n } from '@i18n/i18n.ts';
 
 import { convertToBytes } from '../../utils/convertToBytes';
 import { decodeHtml } from '../../utils/decodeHtml';
-import { getHashAlgorithm } from '../../utils/getHashAlgorithm';
 import { getQuickKey } from '../../utils/getQuickKey';
 import { getRandomUserAgent } from '../../utils/getRandomUserAgent';
 import { scrapingHeaders } from '../../utils/headers';
 import { isCloudflareChallenge } from '../../utils/isCloudflareChallenge';
 import { mediafireFetch } from '../../utils/mediafireFetch';
+import { type IFileInfo, parseFileInfo } from '../../utils/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import { smartDecode } from '../../utils/smartDecode';
-import type { IFileHash, IFileInfo, IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
+import type { IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
 
 export class FileLink {
 	private apiUrl: string;
@@ -69,22 +69,24 @@ export class FileLink {
 		return await this.extractDetailsFromNoPremiumLink();
 	}
 
-	// Optional information: any failure of the API results in null values
-	public async getFileInfo(): Promise<IFileInfo> {
+	// The page only has the rounded size
+	public async getExactSize({ url, size }: ILinkDetails): Promise<number> {
+		const response = await fetch(url, { method: 'HEAD' });
+		return Number(response.headers.get('Content-Length')) || size;
+	}
+
+	// The API knows everything except the direct link, but it is optional: any of its failures results in null
+	public async getFileInfo(): Promise<IFileInfo | null> {
 		const quickKey = getQuickKey(this.rawLink);
-		if (!quickKey) return { hash: null, size: null };
+		if (!quickKey) return null;
 
 		try {
 			const params = new URLSearchParams({ quick_key: quickKey, response_format: 'json' });
 			const apiResponse = await mediafireFetch(`${this.apiUrl}?${params}`, { signal: AbortSignal.timeout(this.apiTimeout) });
 			const { response } = (await apiResponse.json()) as IFileInfoResponse;
-			const size = Number.parseInt(response.file_info?.size ?? '', 10);
-			return {
-				hash: this.parseHash(response.file_info?.hash ?? ''),
-				size: Number.isNaN(size) ? null : size,
-			};
+			return parseFileInfo(response.file_info ?? {});
 		} catch (_err) {
-			return { hash: null, size: null };
+			return null;
 		}
 	}
 
@@ -92,11 +94,6 @@ export class FileLink {
 		if (isCloudflareChallenge(response)) {
 			throw new Error(`${i18n.__('errors.cloudflareBlocked')}: ${this.rawLink}`);
 		}
-	}
-
-	private parseHash(value: string): IFileHash | null {
-		const algorithm = getHashAlgorithm(value);
-		return algorithm && { algorithm, value: value.toLowerCase() };
 	}
 
 	private async extractDetailsFromNoPremiumLink(retryCount = 0): Promise<ILinkDetails> {

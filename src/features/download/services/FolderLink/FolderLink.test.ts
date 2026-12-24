@@ -12,11 +12,14 @@ const exampleLinks = [
 
 globalThis.fetch = vi.fn() as Mock;
 
+const hash = 'cbad2af572c1bc565fc397f2d3c8fe9b27475ebcc8bf66f8ae4e13d22dcab3cd';
+const fileInfo = { fileName: 'file1.txt', size: 10, hash: { algorithm: 'sha256', value: hash } };
+
 const mockFilesResponse = {
 	response: {
 		folder_content: {
 			files: [
-				{ links: { normal_download: 'https://download1.com/file1.txt' } },
+				{ links: { normal_download: 'https://download1.com/file1.txt' }, filename: 'file1.txt', size: '10', hash },
 				{ links: { normal_download: 'https://download2.com/file2.jpg' } },
 			],
 		},
@@ -39,14 +42,17 @@ describe('FolderLink Class Tests', () => {
 		vi.clearAllMocks();
 	});
 
-	it('Should fetch file links correctly When the folder contains files', async () => {
+	it('Should get the links and the information of the files When the folder contains files', async () => {
 		(fetch as Mock).mockResolvedValueOnce({
 			json: vi.fn().mockResolvedValueOnce(mockFilesResponse),
 		});
 
 		const folderLink = new FolderLink(exampleLinks[0]);
 		const result = await folderLink['getFilesFromFolder']('g7ngswqmdobu6');
-		expect(result).toEqual(['https://download1.com/file1.txt', 'https://download2.com/file2.jpg']);
+		expect(result).toEqual([
+			{ link: 'https://download1.com/file1.txt', info: fileInfo },
+			{ link: 'https://download2.com/file2.jpg', info: null },
+		]);
 	});
 
 	it('Should fetch folder links correctly When the folder contains subfolders', async () => {
@@ -57,8 +63,8 @@ describe('FolderLink Class Tests', () => {
 		const folderLink = new FolderLink(exampleLinks[1]);
 		const result = await folderLink['getFoldersFromFolder']('oxl2bgt4qpudu');
 		expect(result).toEqual([
-			'https://www.mediafire.com/folder/abcd1234/SubFolder1',
-			'https://www.mediafire.com/folder/efgh5678/SubFolder2',
+			{ link: 'https://www.mediafire.com/folder/abcd1234/SubFolder1' },
+			{ link: 'https://www.mediafire.com/folder/efgh5678/SubFolder2' },
 		]);
 	});
 
@@ -71,13 +77,13 @@ describe('FolderLink Class Tests', () => {
 		});
 
 		const folderLink = new FolderLink(exampleLinks[2]);
-		const result = await folderLink.getLinks();
+		const result = await folderLink.getItems();
 
 		expect(result).toEqual([
-			'https://download1.com/file1.txt',
-			'https://download2.com/file2.jpg',
-			'https://www.mediafire.com/folder/abcd1234/SubFolder1',
-			'https://www.mediafire.com/folder/efgh5678/SubFolder2',
+			{ link: 'https://download1.com/file1.txt', info: fileInfo },
+			{ link: 'https://download2.com/file2.jpg', info: null },
+			{ link: 'https://www.mediafire.com/folder/abcd1234/SubFolder1' },
+			{ link: 'https://www.mediafire.com/folder/efgh5678/SubFolder2' },
 		]);
 
 		expect(fetch).toHaveBeenCalledTimes(2);
@@ -127,7 +133,7 @@ describe('FolderLink Class Tests', () => {
 		const message = 'Unknown or invalid FolderKey';
 		(fetch as Mock).mockResolvedValueOnce({ json: async () => ({ response: { result: 'Error', message } }) });
 
-		await expect(new FolderLink(exampleLinks[1]).getLinks()).rejects.toThrow(message);
+		await expect(new FolderLink(exampleLinks[1]).getItems()).rejects.toThrow(message);
 	});
 
 	it('Should keep the subfolder name When it has special characters', async () => {
@@ -135,7 +141,7 @@ describe('FolderLink Class Tests', () => {
 			json: async () => ({ response: { folder_content: { folders: [{ folderkey: 'abcd1234', name: '100% real' }] } } }),
 		});
 
-		const [link] = await new FolderLink(exampleLinks[0])['getFoldersFromFolder']('g7ngswqmdobu6');
+		const [{ link }] = await new FolderLink(exampleLinks[0])['getFoldersFromFolder']('g7ngswqmdobu6');
 		expect(new FolderLink(link).getFolderName()).toBe('100% real');
 	});
 

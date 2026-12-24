@@ -1,7 +1,8 @@
 import { i18n } from '@i18n/i18n.ts';
 
+import { parseFileInfo } from '../../utils/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
-import type { IFolderContent, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
+import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
 
 export class FolderLink {
 	private apiBaseUrl: string;
@@ -12,11 +13,11 @@ export class FolderLink {
 		this.apiBaseUrl = 'https://www.mediafire.com/api/1.4/folder/get_content.php';
 	}
 
-	public async getLinks(): Promise<string[]> {
+	public async getItems(): Promise<IFolderItem[]> {
 		const folderKey = this.getFolderKey();
-		const fileLinks = await this.getFilesFromFolder(folderKey);
-		const folderLinks = await this.getFoldersFromFolder(folderKey);
-		return [...fileLinks, ...folderLinks];
+		const files = await this.getFilesFromFolder(folderKey);
+		const folders = await this.getFoldersFromFolder(folderKey);
+		return [...files, ...folders];
 	}
 
 	public getFolderName(): string {
@@ -48,14 +49,14 @@ export class FolderLink {
 		return sanitizeFileName(name.replace(/[+_]/g, ' ')).trim();
 	}
 
-	private async getFilesFromFolder(folderKey: string): Promise<string[]> {
+	private async getFilesFromFolder(folderKey: string): Promise<IFolderItem[]> {
 		const files: IMediaFireFile[] = await this.getContent('files', folderKey);
-		return files.map((file) => decodeURI(file.links.normal_download));
+		return files.map((file) => ({ link: decodeURI(file.links.normal_download), info: parseFileInfo(file) }));
 	}
 
-	private async getFoldersFromFolder(folderKey: string): Promise<string[]> {
+	private async getFoldersFromFolder(folderKey: string): Promise<IFolderItem[]> {
 		const folders: IMediaFireFolder[] = await this.getContent('folders', folderKey);
-		return folders.map((folder) => `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}`);
+		return folders.map((folder) => ({ link: `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}` }));
 	}
 
 	// The API returns at most 100 items per chunk

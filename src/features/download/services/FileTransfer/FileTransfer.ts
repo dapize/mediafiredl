@@ -6,13 +6,14 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import type { FileStatus, ICustomSingleBar } from '../../ui/ProgressBar';
+import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import { getQuickKey } from '../../utils/getQuickKey';
 import type { IHeaders } from '../../utils/headers';
 import { headerSize } from '../../utils/partialFormat';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
+import { CorruptedFileError } from './CorruptedFileError.ts';
 import type { IFileTransferConfig } from './FileTransfer.types.ts';
 import { OutdatedFileError } from './OutdatedFileError.ts';
 import { RetryableError } from './RetryableError.ts';
@@ -48,26 +49,20 @@ export class FileTransfer {
 		this.received = 0;
 		this.start = Buffer.alloc(0);
 		this.hasher = config.metadata.hash && createHash(config.metadata.hash.algorithm);
-		this.partialFile = config.partialFile ?? this.createPartialFile();
+		this.partialFile = config.partialFile ?? this.createPartialFile(config.filePath);
 	}
 
-	// Returns the path of the file. When it fails, the partial file is kept to continue it later
-	public async run(): Promise<string> {
-		let failedStatus: FileStatus = 'failed';
+	// When it fails, the partial file is kept to continue it later
+	public async run(): Promise<void> {
 		try {
-			const filePath = (await this.download()) ?? (await this.downloadAgain());
-			if (filePath) return filePath;
-			failedStatus = 'corrupted';
-			throw new Error(i18n.__('errors.hashMismatch', { fileName: path.basename(this.filePath) }));
-		} catch (error) {
-			this.progressBar.setStatus(failedStatus);
-			throw error;
+			const isIntact = (await this.download()) || (await this.downloadAgain());
+			if (!isIntact) throw new CorruptedFileError(path.basename(this.filePath));
 		} finally {
 			this.partialFile.deleteIfEmpty();
 		}
 	}
 
-	private async download(): Promise<string | null> {
+	private async download(): Promise<boolean> {
 		const { hash, size } = this.partialFile.metadata;
 		if (this.isOutdated(hash)) {
 			this.startOverChanged();
@@ -79,7 +74,7 @@ export class FileTransfer {
 	}
 
 	// Requests the direct link and the hash again: the previous ones can be expired or outdated
-	private async downloadAgain(): Promise<string | null> {
+	private async downloadAgain(): Promise<boolean> {
 		this.progressBar.setStatus('retrying');
 		const current = await this.getMetadata();
 		if (!current) throw new Error(i18n.__('errors.linkUnavailable'));
@@ -88,16 +83,16 @@ export class FileTransfer {
 		return await this.complete();
 	}
 
-	// Returns null, without leaving the file on disk, when its hash is not the one that MediaFire has
-	private async complete(): Promise<string | null> {
+	// Returns false, without leaving the file on disk, when its hash is not the one that MediaFire has
+	private async complete(): Promise<boolean> {
 		await this.receiveAll();
 		if (this.hasher && this.hasher.digest('hex') !== this.metadata.hash?.value) {
 			this.partialFile.delete();
-			return null;
+			return false;
 		}
-		const filePath = this.partialFile.finish(this.start, this.metadata.size);
+		this.partialFile.finish(this.start, this.metadata.size, this.filePath);
 		this.progressBar.completed();
-		return filePath;
+		return true;
 	}
 
 	private async receiveAll(): Promise<void> {
@@ -247,7 +242,7 @@ export class FileTransfer {
 	}
 
 	private startOver(): void {
-		this.partialFile = this.createPartialFile();
+		this.partialFile = this.createPartialFile(this.partialFile.filePath);
 		this.resetReceived();
 		this.progressBar.restart(this.metadata.size, 0);
 	}
@@ -258,9 +253,9 @@ export class FileTransfer {
 		this.hasher = this.metadata.hash && createHash(this.metadata.hash.algorithm);
 	}
 
-	private createPartialFile(): PartialFile {
+	private createPartialFile(filePath: string): PartialFile {
 		const { url, fileName, size, hash } = this.metadata;
-		return PartialFile.create(this.filePath, {
+		return PartialFile.create(filePath, {
 			link: this.link,
 			directLink: url,
 			quickKey: getQuickKey(this.link),

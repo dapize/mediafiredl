@@ -58,7 +58,7 @@ describe('PartialFile', () => {
 		const saved = await moved.createReadStream().toArray();
 		expect(Buffer.concat(saved).equals(content.subarray(headerSize))).toBe(true);
 
-		expect(moved.finish(content.subarray(0, headerSize), content.length)).toBe(path.join(folder, 'moved.png'));
+		moved.finish(content.subarray(0, headerSize), content.length, moved.filePath);
 		expect(fs.readFileSync(path.join(folder, 'moved.png')).equals(content)).toBe(true);
 		expect(fs.existsSync(movedPath)).toBe(false);
 	});
@@ -66,7 +66,7 @@ describe('PartialFile', () => {
 	it('Should not finish the file When it was not completely saved to disk', async () => {
 		const partialFile = PartialFile.create(filePath, metadata);
 		await write(partialFile, 0, 6000);
-		expect(() => partialFile.finish(content.subarray(0, headerSize), content.length)).toThrow(
+		expect(() => partialFile.finish(content.subarray(0, headerSize), content.length, filePath)).toThrow(
 			i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }),
 		);
 		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(6000);
