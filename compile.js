@@ -10,4 +10,4 @@ const isWindows = target ? target.includes("windows") : process.platform === "wi
 // Bun only accepts the icon when compiling for Windows
 const icon = isWindows ? ["--windows-icon=./assets/icon.ico"] : [];
 
-await $`bun build --compile --trim --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig ${icon} ./src/cli/commands.ts ${args}`;
+await $`bun build --compile --aot --trim --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig ${icon} ./src/cli/commands.ts ${args}`;
