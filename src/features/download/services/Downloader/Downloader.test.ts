@@ -276,6 +276,34 @@ describe('Downloader', () => {
 		});
 	});
 
+	describe('Disk space', () => {
+		const link = 'https://www.mediafire.com/file/big';
+		const setFreeSpace = (free: number) => {
+			const stats = fs.statfsSync(output);
+			return vi.spyOn(fs, 'statfsSync').mockReturnValue({ ...stats, bavail: free, bsize: 1 });
+		};
+
+		it('Should not start the download When it does not fit in the disk', async () => {
+			const statfsSync = setFreeSpace(FILE_SIZE - 1024);
+			const { downloadedFiles, failedLinks } = await download([link]);
+			statfsSync.mockRestore();
+
+			expect(downloadedFiles).toBe(0);
+			expect(failedLinks.get(link)).toBe(i18n.__('errors.notEnoughSpace', { missing: '1.00 KiB' }));
+			expect(fs.readdirSync(output)).toEqual([]);
+		});
+
+		it('Should only start the downloads that fit together When there are several', async () => {
+			const statfsSync = setFreeSpace(FILE_SIZE * 1.5);
+			const otherLink = 'https://www.mediafire.com/file/slow';
+			const { downloadedFiles, failedLinks } = await download([link, otherLink]);
+			statfsSync.mockRestore();
+
+			expect(downloadedFiles).toBe(1);
+			expect(failedLinks.size).toBe(1);
+		});
+	});
+
 	describe('Integrity', () => {
 		const link = 'https://www.mediafire.com/file/pack';
 		const filePath = () => path.join(output, 'pack.bin');

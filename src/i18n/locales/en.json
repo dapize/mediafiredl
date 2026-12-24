@@ -59,6 +59,7 @@
 		"noData": "the server stopped sending data",
 		"incompleteDownload": "the download ended too soon",
 		"linkUnavailable": "The link is no longer available",
+		"notEnoughSpace": "Not enough disk space: {{{missing}}} more are needed",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
 		"invalidBufferSize": "Invalid buffer size number: {{{value}}}",

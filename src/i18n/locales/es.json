@@ -59,6 +59,7 @@
 		"noData": "el servidor dejó de enviar datos",
 		"incompleteDownload": "la descarga terminó antes de tiempo",
 		"linkUnavailable": "El enlace ya no está disponible",
+		"notEnoughSpace": "No hay espacio en el disco: faltan {{{missing}}}",
 		"emptyResponse": "Respuesta vacía para",
 		"gettingFolderKey": "Error al obtener la clave de la carpeta",
 		"invalidBufferSize": "Número de tamaño de búfer no válido: {{{value}}}",

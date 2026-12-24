@@ -1,4 +1,5 @@
 import Events from 'node:events';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import chalk from 'chalk';
@@ -6,10 +7,13 @@ import chalk from 'chalk';
 import { i18n } from '@i18n/i18n.ts';
 
 import { type ICustomSingleBar, ProgressBar } from '../../ui/ProgressBar';
+import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import { formatBytes } from '../../utils/formatBytes';
 import { getLinkId } from '../../utils/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../utils/headers';
 import type { IFileInfo } from '../../utils/parseFileInfo';
+import { partialExtension } from '../../utils/partialFormat';
+import { DiskSpace } from '../DiskSpace';
 import { FileLink, type IFileMetadata } from '../FileLink';
 import { CorruptedFileError, FileTransfer } from '../FileTransfer';
 import { FolderLink, type IFolderItem } from '../FolderLink';
@@ -29,6 +33,7 @@ export class Downloader extends Events {
 	private unverifiedFiles: Set<string>;
 	private skippedFiles: number;
 	private localFiles: LocalFiles;
+	private diskSpace: DiskSpace;
 	private verify: boolean;
 	private inspect: boolean;
 	private beautify: boolean;
@@ -53,6 +58,7 @@ export class Downloader extends Events {
 		this.unverifiedFiles = new Set();
 		this.skippedFiles = 0;
 		this.localFiles = new LocalFiles();
+		this.diskSpace = new DiskSpace();
 		this.verify = config.verify ?? true;
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
@@ -185,20 +191,25 @@ export class Downloader extends Events {
 	private async downloadFile(link: string, metadata: IFileMetadata, localFile: ILocalFile, progressBar: ICustomSingleBar): Promise<void> {
 		const { filePath, partialFile } = localFile;
 		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
+		const releaseSpace = this.reserveSpace(metadata.size, partialFile?.path ?? `${filePath}${partialExtension}`);
 		progressBar.setStatus();
-		const transfer = new FileTransfer({
-			link,
-			filePath,
-			metadata: { ...metadata, hash },
-			partialFile,
-			progressBar,
-			headers: this.currentHeaders,
-			bufferSize: this.bufferSize,
-			retryDelay: this.retryDelay,
-			stallTimeout: this.stallTimeout,
-			getMetadata: () => this.getMetadata(link),
-		});
-		await transfer.run();
+		try {
+			const transfer = new FileTransfer({
+				link,
+				filePath,
+				metadata: { ...metadata, hash },
+				partialFile,
+				progressBar,
+				headers: this.currentHeaders,
+				bufferSize: this.bufferSize,
+				retryDelay: this.retryDelay,
+				stallTimeout: this.stallTimeout,
+				getMetadata: () => this.getMetadata(link),
+			});
+			await transfer.run();
+		} finally {
+			releaseSpace();
+		}
 
 		this.downloadedFiles += 1;
 		if (!this.verify) return;
@@ -209,6 +220,12 @@ export class Downloader extends Events {
 			this.unverifiedFiles.add(link);
 			progressBar.setStatus('unverified');
 		}
+	}
+
+	private reserveSpace(size: number, partialPath: string): () => void {
+		const folder = path.dirname(partialPath);
+		checkAndCreateFolder(folder);
+		return this.diskSpace.reserve(folder, () => size - (fs.statSync(partialPath, { throwIfNoEntry: false })?.size ?? 0));
 	}
 
 	private async extractFolderLinks({ link, output }: ILinkQueue): Promise<void> {
