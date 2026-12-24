@@ -2,18 +2,16 @@ import path from 'node:path';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
-
-import { convertToBytes } from '@utils/convertToBytes';
-import { decodeHtml } from '@utils/decodeHtml';
-import { getHashAlgorithm } from '@utils/getHashAlgorithm';
-import { getQuickKey } from '@utils/getQuickKey';
-import { getRandomUserAgent } from '@utils/getRandomUserAgent';
-import { scrapingHeaders } from '@utils/headers';
-import { isCloudflareChallenge } from '@utils/isCloudflareChallenge';
-import { mediafireFetch } from '@utils/mediafireFetch';
-import { smartDecode } from '@utils/smartDecode';
-
+import { convertToBytes } from '../../utils/convertToBytes';
+import { decodeHtml } from '../../utils/decodeHtml';
+import { getHashAlgorithm } from '../../utils/getHashAlgorithm';
+import { getQuickKey } from '../../utils/getQuickKey';
+import { getRandomUserAgent } from '../../utils/getRandomUserAgent';
+import { scrapingHeaders } from '../../utils/headers';
+import { isCloudflareChallenge } from '../../utils/isCloudflareChallenge';
+import { mediafireFetch } from '../../utils/mediafireFetch';
+import { sanitizeFileName } from '../../utils/sanitizeFileName';
+import { smartDecode } from '../../utils/smartDecode';
 import type { IFileHash, IFileInfo, IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
 
 export class FileLink {

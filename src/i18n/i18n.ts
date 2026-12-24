@@ -1,9 +1,8 @@
 import i18n from 'i18n';
 
-import { getOsLanguage } from '@utils/getOsLanguage';
-
 import EnTranslation from './locales/en.json' with { type: 'json' };
 import EsTranslation from './locales/es.json' with { type: 'json' };
+import { getOsLanguage } from './utils/getOsLanguage';
 
 const locales = ['es', 'en'];
 i18n.configure({

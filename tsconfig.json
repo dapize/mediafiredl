@@ -14,10 +14,7 @@
     "verbatimModuleSyntax": true,
     "paths": {
       "@features/*": ["./src/features/*"],
-      "@helpers/*": ["./src/helpers/*"],
-      "@i18n/*": ["./src/i18n/*"],
-      "@services/*": ["./src/services/*"],
-      "@utils/*": ["./src/utils/*"]
+      "@i18n/*": ["./src/i18n/*"]
     }
   },
   "include": ["src", "vitest.config.ts"]

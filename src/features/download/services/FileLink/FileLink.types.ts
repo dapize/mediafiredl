@@ -1,4 +1,4 @@
-import type { HashAlgorithm } from '@utils/getHashAlgorithm';
+import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
 export interface ILinkDetails {
 	fileName: string;

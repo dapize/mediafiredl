@@ -1,10 +1,8 @@
 import type { SingleBar } from 'cli-progress';
 
-import type { IFileHash, ILinkDetails } from '@services/FileLink';
-
-import type { FileStatus } from '@helpers/ProgressBar';
-
-import type { HashAlgorithm } from '@utils/getHashAlgorithm';
+import type { FileStatus } from '../../ui/ProgressBar';
+import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
+import type { IFileHash, ILinkDetails } from '../FileLink';
 
 export interface IDownloaderConfig {
 	concurrencyLimit: number;

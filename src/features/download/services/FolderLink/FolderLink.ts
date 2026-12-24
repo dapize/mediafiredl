@@ -1,7 +1,6 @@
 import { i18n } from '@i18n/i18n.ts';
 
-import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
-
+import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import type { IFolderContent, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
 
 export class FolderLink {
