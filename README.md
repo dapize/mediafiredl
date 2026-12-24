@@ -22,7 +22,7 @@ Is portable so just you have to go to the [Release Page](https://github.com/dapi
 
 ```bash
 ## Example for Linux installation
-wget -c https://github.com/dapize/mediafiredl/releases/download/v0.7.0/mediafiredl_linux -O mediafiredl
+wget -c https://github.com/dapize/mediafiredl/releases/download/v0.8.0/mediafiredl_linux -O mediafiredl
 chmod +x ./mediafiredl
 ```
 
