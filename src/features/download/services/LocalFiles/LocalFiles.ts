@@ -27,11 +27,21 @@ export class LocalFiles {
 		}
 
 		const partialFile = this.findPartialFile(link, wantedPath);
-		if (partialFile) this.usedPaths.add(partialFile.filePath);
-		const isFree = partialFile && !fs.existsSync(partialFile.filePath);
-		const filePath = isFree ? partialFile.filePath : getUniquePath(wantedPath, (copyPath) => this.isTaken(copyPath));
-		this.usedPaths.add(filePath);
+		if (partialFile) return this.usePartialFile(partialFile);
+		return { filePath: this.useNewPath(wantedPath), isComplete: false, partialFile: null };
+	}
+
+	public usePartialFile(partialFile: PartialFile): ILocalFile {
+		const { filePath: wantedPath } = partialFile;
+		this.usedPaths.add(wantedPath);
+		const filePath = fs.existsSync(wantedPath) ? this.useNewPath(wantedPath) : wantedPath;
 		return { filePath, isComplete: false, partialFile };
+	}
+
+	private useNewPath(wantedPath: string): string {
+		const filePath = getUniquePath(wantedPath, (copyPath) => this.isTaken(copyPath));
+		this.usedPaths.add(filePath);
+		return filePath;
 	}
 
 	private async findCompleteFile(wantedPath: string, info: IFileInfo): Promise<string | null> {

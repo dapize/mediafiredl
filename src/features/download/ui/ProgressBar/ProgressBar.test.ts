@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import type { Params } from 'cli-progress';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +53,33 @@ describe('ProgressBar', () => {
 
 		const progressBar10 = progressBar['generateBar'](25, 10);
 		expect(progressBar10).toBe('[###-------]');
+	});
+
+	it.each<[FileStatus, number]>([
+		['checking', 0],
+		['resuming', 99],
+		['reconnecting', 99],
+		['changed', 99],
+		['retrying', 99],
+		['verified', 100],
+		['unverified', 100],
+		['corrupted', 100],
+		['failed', 99],
+		['skipped', 100],
+	])('Should fit in 80 columns When the status is %s', (status, percentage) => {
+		const payload = {
+			fileName: 'file.txt',
+			elapsed: '00:00:10',
+			percentage,
+			value: '',
+			total: '',
+			speed: '[1000.00 MiB/s]',
+			eta: '00:00:10',
+			status,
+		};
+		const line = stripVTControlCharacters(new ProgressBar({})['formatBar']({}, params, payload));
+		expect(line).toContain(i18n.__(`status.${status}`));
+		expect(line.length).toBeLessThan(80);
 	});
 
 	it('Should not count the previous bytes in the speed When a download is resumed', () => {

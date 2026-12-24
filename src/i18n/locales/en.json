@@ -3,7 +3,7 @@
 		"description": "Download files and folders from Mediafire.com"
 	},
 	"arguments": {
-		"links": "Links to Mediafire files or folders",
+		"links": "Links to Mediafire files or folders, or .mfdl files to continue their download",
 		"output": "Output directory (default: current directory)",
 		"maxDownloads": "Maximum concurrent downloads",
 		"inputFile": "Path to a text file containing Mediafire links",
@@ -19,7 +19,7 @@
 		"checking": "Checking",
 		"resuming": "Resuming",
 		"reconnecting": "Reconnecting",
-		"changed": "Changed on MediaFire, starting over",
+		"changed": "New version",
 		"verified": "Verified",
 		"unverified": "Not verified",
 		"retrying": "Retrying",
@@ -60,6 +60,7 @@
 		"incompleteDownload": "the download ended too soon",
 		"linkUnavailable": "The link is no longer available",
 		"notEnoughSpace": "Not enough disk space: {{{missing}}} more are needed",
+		"invalidPartial": "The file does not exist or is not an unfinished download of mediafiredl",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
 		"invalidBufferSize": "Invalid buffer size number: {{{value}}}",
@@ -85,7 +86,6 @@
 		"exportedHeaders": "You can now edit this file and use it with",
 		"softwareUseful": "Please, if you find this software useful, leave me a star on GitHub",
 		"operationCancelled": "Operation cancelled by the user (Ctrl+C)",
-		"partialsKept": "The unfinished downloads are kept. Run the same command again to continue them",
 		"exportCancelled": "Export canceled!"
 	},
 	"integrityVerified": {
@@ -114,6 +114,7 @@
 		"notUpgraded": "Not upgraded. You still have {{{version}}}"
 	},
 	"hints": {
+		"continue": "To continue the unfinished downloads, run the same command again or use:",
 		"downloadIt": "Download it from:",
 		"tryAgain": "Try again:",
 		"tryAgainAt": "Try again at {{{time}}}",

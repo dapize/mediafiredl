@@ -11,20 +11,24 @@ import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import { formatBytes } from '../../utils/formatBytes';
 import { getLinkId } from '../../utils/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../utils/headers';
+import { isMediafireLink } from '../../utils/isMediafireLink';
+import { isPartialPath } from '../../utils/isPartialPath';
 import type { IFileInfo } from '../../utils/parseFileInfo';
 import { partialExtension } from '../../utils/partialFormat';
 import { DiskSpace } from '../DiskSpace';
 import { FileLink, type IFileMetadata } from '../FileLink';
 import { CorruptedFileError, FileTransfer } from '../FileTransfer';
-import { FolderLink, type IFolderItem } from '../FolderLink';
+import { FolderLink } from '../FolderLink';
 import { type ILocalFile, LocalFiles } from '../LocalFiles';
-import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata } from './Downloader.types.ts';
+import { PartialFile } from '../PartialFile';
+import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types.ts';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;
 	private progressBar: ProgressBar;
 	private linkQueue: Set<ILinkQueue>;
 	private addedLinks: Set<string>;
+	private partialPaths: Set<string>;
 	private linksProcessing: Set<Promise<void>>;
 	private invalidLinks: Set<string>;
 	private failedLinks: Map<string, string>;
@@ -50,6 +54,7 @@ export class Downloader extends Events {
 		this.inspect = config.inspect || false;
 		this.linkQueue = new Set();
 		this.addedLinks = new Set();
+		this.partialPaths = new Set();
 		this.linksProcessing = new Set();
 		this.invalidLinks = new Set();
 		this.failedLinks = new Map();
@@ -71,13 +76,22 @@ export class Downloader extends Events {
 	}
 
 	public addLinks(links: string[], output: string) {
-		this.addItems(
-			links.map((link) => ({ link })),
-			output,
-		);
+		for (const link of links) {
+			const partialFile = isPartialPath(link) ? PartialFile.open(path.resolve(link)) : null;
+			if (partialFile && isMediafireLink(partialFile.metadata.link)) {
+				this.addItems([{ link: partialFile.metadata.link, partialFile }], path.dirname(partialFile.path));
+			} else {
+				this.addItems([{ link }], output);
+			}
+		}
 	}
 
-	private addItems(items: IFolderItem[], output: string) {
+	// Partial files of the downloads that did not finish
+	public getPartialPaths(): string[] {
+		return [...this.partialPaths].filter((partialPath) => fs.existsSync(partialPath));
+	}
+
+	private addItems(items: IQueueItem[], output: string) {
 		for (const item of items) {
 			const id = `${output}|${getLinkId(item.link)}`;
 			if (this.addedLinks.has(id)) continue;
@@ -101,9 +115,7 @@ export class Downloader extends Events {
 		this.linkQueue.delete(firstLink);
 		const { link } = firstLink;
 
-		const linkProcessor = link.includes('/folder/') ? this.extractFolderLinks : this.processFileLink;
-		const processorPromise = linkProcessor
-			.call(this, firstLink)
+		const processorPromise = this.processLink(firstLink)
 			.catch((error: unknown) => {
 				this.failedLinks.set(link, error instanceof Error ? error.message : String(error));
 			})
@@ -115,7 +127,14 @@ export class Downloader extends Events {
 		this.linksProcessing.add(processorPromise);
 	}
 
-	private async processFileLink({ link, output, info }: ILinkQueue): Promise<void> {
+	private async processLink(item: ILinkQueue): Promise<void> {
+		// The valid ones are in the queue with their link
+		if (isPartialPath(item.link)) throw new Error(i18n.__('errors.invalidPartial'));
+		if (item.link.includes('/folder/')) return await this.extractFolderLinks(item);
+		return await this.processFileLink(item);
+	}
+
+	private async processFileLink({ link, output, info, partialFile }: ILinkQueue): Promise<void> {
 		if (this.inspect) {
 			const metadata = await this.getMetadata(link);
 			if (!metadata) this.invalidLinks.add(link);
@@ -123,21 +142,24 @@ export class Downloader extends Events {
 			return;
 		}
 
-		const knownInfo = info ?? (await new FileLink(link).getFileInfo());
-		const file = knownInfo ?? (await this.getMetadata(link));
+		const knownInfo = info ?? (await new FileLink(link).getFileInfo()) ?? partialFile?.metadata;
+		const metadata = knownInfo ? null : await this.getMetadata(link);
+		const file = knownInfo ?? metadata;
 		if (!file) {
 			this.invalidLinks.add(link);
 			return;
 		}
-		await this.processFile(link, output, { ...file, hash: this.verify ? file.hash : null });
+		const { fileName, size, hash } = file;
+		await this.processFile({ link, output, partialFile }, { fileName, size, hash: this.verify ? hash : null }, metadata?.url);
 	}
 
-	private async processFile(link: string, output: string, file: IFileInfo & { url?: string }): Promise<void> {
-		const progressBar = this.progressBar.addFile(file.fileName, file.size);
+	private async processFile(item: ILinkQueue, file: IFileInfo, pageUrl?: string): Promise<void> {
+		const { link, output, partialFile } = item;
+		const progressBar = this.progressBar.addFile(partialFile ? path.basename(partialFile.filePath) : file.fileName, file.size);
 		progressBar.update(0);
 		progressBar.setStatus('checking');
 		try {
-			const localFile = await this.localFiles.find(link, output, file);
+			const localFile = partialFile ? this.localFiles.usePartialFile(partialFile) : await this.localFiles.find(link, output, file);
 			progressBar.setFileName(path.basename(localFile.filePath));
 			if (localFile.isComplete) {
 				progressBar.restart(file.size, file.size);
@@ -145,7 +167,8 @@ export class Downloader extends Events {
 				this.skippedFiles += 1;
 				return;
 			}
-			const url = localFile.partialFile?.metadata.directLink ?? file.url ?? (await this.getMetadata(link, file))?.url;
+			const savedUrl = localFile.partialFile?.metadata.directLink ?? '';
+			const url = isMediafireLink(savedUrl) ? savedUrl : (pageUrl ?? (await this.getMetadata(link, file))?.url);
 			if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
 			await this.downloadFile(link, { ...file, url }, localFile, progressBar);
 		} catch (error) {
@@ -191,7 +214,9 @@ export class Downloader extends Events {
 	private async downloadFile(link: string, metadata: IFileMetadata, localFile: ILocalFile, progressBar: ICustomSingleBar): Promise<void> {
 		const { filePath, partialFile } = localFile;
 		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
-		const releaseSpace = this.reserveSpace(metadata.size, partialFile?.path ?? `${filePath}${partialExtension}`);
+		const partialPath = partialFile?.path ?? `${filePath}${partialExtension}`;
+		const releaseSpace = this.reserveSpace(metadata.size, partialPath);
+		this.partialPaths.add(partialPath);
 		progressBar.setStatus();
 		try {
 			const transfer = new FileTransfer({
@@ -246,6 +271,7 @@ export class Downloader extends Events {
 			skippedFiles: this.skippedFiles,
 			invalidLinks: this.invalidLinks,
 			failedLinks: this.failedLinks,
+			partialPaths: this.getPartialPaths(),
 		};
 		this.emit('completed', result);
 	}

@@ -269,6 +269,68 @@ describe('Downloader', () => {
 			expect(fs.readFileSync(path.join(output, 'one.bin'), 'utf8')).toBe('mine');
 		});
 
+		it.each([
+			['is in another folder', 'two.bin'],
+			['has another name', 'my file.bin'],
+		])('Should finish the partial file in its folder When it %s', async (_case, fileName) => {
+			savePartial('two', 5000);
+			const folder = path.join(output, 'folder');
+			const partialPath = path.join(folder, `${fileName}.mfdl`);
+			fs.mkdirSync(folder);
+			fs.renameSync(path.join(output, 'two.bin.mfdl'), partialPath);
+			const { downloadedFiles, verifiedFiles, partialPaths } = await download([partialPath]);
+
+			expect({ downloadedFiles, verifiedFiles, partialPaths }).toEqual({ downloadedFiles: 1, verifiedFiles: 1, partialPaths: [] });
+			expect(requests).toEqual(['api two', 'file two 0', 'file two 5000']);
+			expect(fs.readdirSync(output)).toEqual(['folder']);
+			expect(fs.readdirSync(folder)).toEqual([fileName]);
+			expect(Buffer.compare(fs.readFileSync(path.join(folder, fileName)), files.two)).toBe(0);
+		});
+
+		it('Should download the file once When the list has its link and its partial file', async () => {
+			savePartial('two', 5000);
+			const { downloadedFiles } = await download([getLink('two'), path.join(output, 'two.bin.mfdl')]);
+			expect(downloadedFiles).toBe(1);
+			expect(fs.readdirSync(output)).toEqual(['two.bin']);
+		});
+
+		it('Should continue the others When a partial file is not valid', async () => {
+			const partialPath = path.join(output, 'missing.bin.mfdl');
+			const { downloadedFiles, failedLinks } = await download([partialPath, getLink('one')]);
+			expect(downloadedFiles).toBe(1);
+			expect([...failedLinks]).toEqual([[partialPath, i18n.__('errors.invalidPartial')]]);
+		});
+
+		it('Should not send anything to other servers When the partial file was manipulated', async () => {
+			savePartial('two', 5000);
+			const partialPath = path.join(output, 'two.bin.mfdl');
+			const partialFile = PartialFile.open(partialPath) as PartialFile;
+			partialFile.update({ directLink: 'https://example.com/two' });
+			await download([partialPath]);
+			expect(vi.mocked(globalThis.fetch).mock.calls.map(([url]) => new URL(String(url)).hostname)).not.toContain('example.com');
+			expect(fs.readdirSync(output)).toEqual(['two.bin']);
+
+			savePartial('three', 5000);
+			const otherPath = path.join(output, 'three.bin.mfdl');
+			PartialFile.open(otherPath)?.update({ link: 'https://example.com/three' });
+			requests = [];
+			const { failedLinks } = await download([otherPath]);
+			expect([...failedLinks.keys()]).toEqual([otherPath]);
+			expect(requests).toEqual([]);
+		});
+
+		it('Should return the partial files to continue When their download fails', async () => {
+			savePartial('two', 5000);
+			const partialPath = path.join(output, 'two.bin.mfdl');
+			const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				if (url.includes('download1')) throw new Error('connection lost');
+				return answer(url, options);
+			}) as Mock;
+			expect((await download([getLink('two')])).partialPaths).toEqual([partialPath]);
+			expect(PartialFile.open(partialPath)?.downloaded).toBe(5000);
+		});
+
 		it('Should download the file once When its link is repeated', async () => {
 			const { downloadedFiles, skippedFiles } = await download([getLink('one'), getLink('one'), 'https://www.mediafire.com/?one']);
 			expect({ downloadedFiles, skippedFiles }).toEqual({ downloadedFiles: 1, skippedFiles: 0 });

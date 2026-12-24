@@ -8,6 +8,7 @@ import { i18n } from '@i18n/i18n.ts';
 
 import { Downloader, type IDownloaderResult } from './services/Downloader';
 import { HeadersHandler } from './services/HeadersHandler';
+import { renderContinueHint } from './ui/renderContinueHint';
 import { checkAndCreateFolder } from './utils/checkAndCreateFolder';
 import { readLinksFromFile } from './utils/readLinksFromFile';
 
@@ -67,7 +68,7 @@ export const download = async (
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
 		downloader.on('completed', (result: IDownloaderResult) => {
-			const { downloadedFiles, verifiedFiles, unverifiedFiles, skippedFiles, invalidLinks, failedLinks } = result;
+			const { downloadedFiles, verifiedFiles, unverifiedFiles, skippedFiles, invalidLinks, failedLinks, partialPaths } = result;
 			if (!inspect && downloadedFiles) {
 				const completedTitle = chalk.white.bgGreen(i18n.__('messages.downloadCompleted'));
 				console.log(`\n${completedTitle}`);
@@ -90,12 +91,14 @@ export const download = async (
 				const failedList = [...failedLinks].map(([link, reason]) => `${link}\n  ${reason}`);
 				console.error(`\n${failedTitle}:\n${failedList.join('\n')}`);
 			}
+			if (partialPaths.length) console.log(`\n${renderContinueHint(partialPaths)}`);
 			process.exit(failedLinks.size ? 1 : 0);
 		});
 		process.once('SIGINT', () => {
 			downloader.stopProgress();
 			console.log(i18n.__('messages.operationCancelled'));
-			console.log(i18n.__('messages.partialsKept'));
+			const partialPaths = downloader.getPartialPaths();
+			if (partialPaths.length) console.log(`\n${renderContinueHint(partialPaths)}`);
 			process.exit(130);
 		});
 	} catch (error) {

@@ -3,7 +3,7 @@
 		"description": "Descarga archivos y carpetas de Mediafire.com"
 	},
 	"arguments": {
-		"links": "Enlaces de archivos o carpetas de Mediafire",
+		"links": "Enlaces de archivos o carpetas de Mediafire, o archivos .mfdl para continuar su descarga",
 		"output": "Directorio de salida (predeterminado: directorio actual)",
 		"maxDownloads": "Descargas simultáneas máximas",
 		"inputFile": "Ruta a un archivo de texto que contiene enlaces de Mediafire",
@@ -19,7 +19,7 @@
 		"checking": "Comprobando",
 		"resuming": "Reanudando",
 		"reconnecting": "Reconectando",
-		"changed": "Cambió en MediaFire, empezando de cero",
+		"changed": "Nueva versión",
 		"verified": "Verificado",
 		"unverified": "Sin verificar",
 		"retrying": "Reintentando",
@@ -60,6 +60,7 @@
 		"incompleteDownload": "la descarga terminó antes de tiempo",
 		"linkUnavailable": "El enlace ya no está disponible",
 		"notEnoughSpace": "No hay espacio en el disco: faltan {{{missing}}}",
+		"invalidPartial": "El archivo no existe o no es una descarga a medias de mediafiredl",
 		"emptyResponse": "Respuesta vacía para",
 		"gettingFolderKey": "Error al obtener la clave de la carpeta",
 		"invalidBufferSize": "Número de tamaño de búfer no válido: {{{value}}}",
@@ -85,7 +86,6 @@
 		"exportedHeaders": "Ahora puedes editar este archivo y usarlo con",
 		"softwareUseful": "Por favor, si ves que este software te resulta útil, déjame una estrella en Github",
 		"operationCancelled": "Operación cancelada por el usuario (Ctrl+C)",
-		"partialsKept": "Lo que quedó a medias se conserva. Repite la misma orden para continuar",
 		"exportCancelled": "¡Exportación cancelada!"
 	},
 	"integrityVerified": {
@@ -114,6 +114,7 @@
 		"notUpgraded": "No se actualizó. Sigues en la {{{version}}}"
 	},
 	"hints": {
+		"continue": "Para continuar lo que quedó a medias, repite la misma orden o usa:",
 		"downloadIt": "Descárgalo desde:",
 		"tryAgain": "Prueba de nuevo:",
 		"tryAgainAt": "Prueba de nuevo a las {{{time}}}",

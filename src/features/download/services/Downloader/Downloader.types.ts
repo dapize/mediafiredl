@@ -1,5 +1,6 @@
 import type { IFileMetadata } from '../FileLink';
 import type { IFolderItem } from '../FolderLink';
+import type { PartialFile } from '../PartialFile';
 
 export interface IDownloaderConfig {
 	concurrencyLimit: number;
@@ -19,9 +20,14 @@ export interface IDownloaderResult {
 	skippedFiles: number;
 	invalidLinks: Set<string>;
 	failedLinks: Map<string, string>;
+	partialPaths: string[];
 }
 
-export interface ILinkQueue extends IFolderItem {
+export interface IQueueItem extends IFolderItem {
+	partialFile?: PartialFile;
+}
+
+export interface ILinkQueue extends IQueueItem {
 	output: string;
 }
 
