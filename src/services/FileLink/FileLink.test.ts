@@ -2,9 +2,15 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { mediafireFetch } from '@utils/mediafireFetch/index.ts';
+
 import { FileLink } from './FileLink.ts';
 
 globalThis.fetch = vi.fn() as Mock;
+
+vi.mock('@utils/mediafireFetch/index.ts', () => ({
+	mediafireFetch: vi.fn((...args: Parameters<typeof fetch>) => fetch(...args)),
+}));
 
 const links = [
 	'https://www.mediafire.com/file/v91fqemfiau67jr/please_read_me_%25F0%259F%2591%2589%25F0%259F%2591%2588%25F0%259F%25A5%25BA.txt/file',
@@ -116,6 +122,27 @@ describe('FileLink Class Tests', () => {
 		const { headers } = (fetch as Mock).mock.calls[0][1];
 		expect(headers['User-Agent']).toMatch(/Firefox|Edg/);
 		expect(headers).toHaveProperty('Sec-Fetch-Mode');
+	});
+
+	it.each([
+		['the availability', (fileLink: FileLink) => fileLink.isAvailable()],
+		['the details', (fileLink: FileLink) => fileLink.getDetails()],
+	])('Should report the block When Cloudflare asks for a verification in %s', async (_case, request) => {
+		(fetch as Mock).mockResolvedValueOnce(new Response('Just a moment...', { status: 403, headers: { 'cf-mitigated': 'challenge' } }));
+
+		await expect(request(new FileLink(links[1]))).rejects.toThrow(`${i18n.__('errors.cloudflareBlocked')}: ${links[1]}`);
+	});
+
+	it.each([
+		['the availability', (fileLink: FileLink) => fileLink.isAvailable()],
+		['the details', (fileLink: FileLink) => fileLink.getDetails()],
+		['the hash', (fileLink: FileLink) => fileLink.getFileInfo()],
+	])('Should avoid the block of Cloudflare When it requests %s', async (_case, request) => {
+		(fetch as Mock).mockResolvedValueOnce(new Response('<div></div>'));
+
+		await request(new FileLink(links[1])).catch(() => null);
+
+		expect(mediafireFetch).toHaveBeenCalledTimes(1);
 	});
 
 	it('Should fail extract directLink When the file is non-premium and HTML link change', async () => {

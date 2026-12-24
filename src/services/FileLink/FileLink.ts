@@ -10,6 +10,8 @@ import { getHashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
 import { getQuickKey } from '@utils/getQuickKey/index.ts';
 import { getRandomUserAgent } from '@utils/getRandomUserAgent/index.ts';
 import { scrapingHeaders } from '@utils/headers/index.ts';
+import { isCloudflareChallenge } from '@utils/isCloudflareChallenge/index.ts';
+import { mediafireFetch } from '@utils/mediafireFetch/index.ts';
 import { smartDecode } from '@utils/smartDecode/index.ts';
 
 import type { IFileHash, IFileInfo, IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
@@ -30,10 +32,11 @@ export class FileLink {
 	}
 
 	public async isAvailable(): Promise<boolean> {
-		const response = await fetch(this.rawLink, {
+		const response = await mediafireFetch(this.rawLink, {
 			method: 'HEAD',
 			redirect: 'manual',
 		});
+		this.checkIfBlocked(response);
 		const status = response.status;
 
 		if (status >= 400) {
@@ -75,7 +78,7 @@ export class FileLink {
 
 		try {
 			const params = new URLSearchParams({ quick_key: quickKey, response_format: 'json' });
-			const apiResponse = await fetch(`${this.apiUrl}?${params}`, { signal: AbortSignal.timeout(this.apiTimeout) });
+			const apiResponse = await mediafireFetch(`${this.apiUrl}?${params}`, { signal: AbortSignal.timeout(this.apiTimeout) });
 			const { response } = (await apiResponse.json()) as IFileInfoResponse;
 			const size = Number.parseInt(response.file_info?.size ?? '', 10);
 			return {
@@ -87,6 +90,12 @@ export class FileLink {
 		}
 	}
 
+	private checkIfBlocked(response: Response): void {
+		if (isCloudflareChallenge(response)) {
+			throw new Error(`${i18n.__('errors.cloudflareBlocked')}: ${this.rawLink}`);
+		}
+	}
+
 	private parseHash(value: string): IFileHash | null {
 		const algorithm = getHashAlgorithm(value);
 		return algorithm && { algorithm, value: value.toLowerCase() };
@@ -94,9 +103,10 @@ export class FileLink {
 
 	private async extractDetailsFromNoPremiumLink(retryCount = 0): Promise<ILinkDetails> {
 		const rawLink = this.rawLink;
-		const response = await fetch(rawLink, {
+		const response = await mediafireFetch(rawLink, {
 			headers: { ...scrapingHeaders, 'User-Agent': getRandomUserAgent() },
 		});
+		this.checkIfBlocked(response);
 		const html = await response.text();
 
 		let directLinkMatch = html.match(/<a[^>]*aria-label="Download file"[^>]*href="([^"]+)"/);
