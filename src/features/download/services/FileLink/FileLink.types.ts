@@ -11,6 +11,10 @@ export interface IFileHash {
 	value: string;
 }
 
+export interface IFileMetadata extends ILinkDetails {
+	hash: IFileHash | null;
+}
+
 export interface IFileInfo {
 	hash: IFileHash | null;
 	size: number | null;

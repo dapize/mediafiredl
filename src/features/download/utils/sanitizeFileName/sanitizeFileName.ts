@@ -1,9 +1,17 @@
 /** biome-ignore-all lint/suspicious/noControlCharactersInRegex: controlRe matches the control characters, which are not valid in a file name */
 /** biome-ignore-all lint/complexity/noUselessEscapeInRegex: illegalRe escapes all its symbols, including the ones that do not need it inside brackets */
-const truncate = (sanitized: string, length: number): string => {
-	const uint8Array = new TextEncoder().encode(sanitized);
-	const truncated = uint8Array.slice(0, length);
-	return new TextDecoder().decode(truncated);
+import path from 'node:path';
+
+// The systems allow 255 bytes: the others are for the number of a repeated file and the extension of a partial one
+const maxLength = 245;
+
+const truncate = (sanitized: string): string => {
+	const { name, ext } = path.parse(sanitized);
+	const bytes = Buffer.from(name);
+	const availableLength = maxLength - Buffer.byteLength(ext);
+	if (bytes.length <= availableLength) return sanitized;
+	// "stream" leaves out the last character when it is cut
+	return new TextDecoder().decode(bytes.subarray(0, availableLength), { stream: true }) + ext;
 };
 
 const illegalRe = /[\/\?<>\\:\*\|":]/g;
@@ -18,5 +26,5 @@ export const sanitizeFileName = (input: string) => {
 		.replace(controlRe, replacement)
 		.replace(reservedRe, replacement)
 		.replace(windowsReservedRe, replacement);
-	return truncate(sanitized, 255);
+	return truncate(sanitized);
 };

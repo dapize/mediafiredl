@@ -53,6 +53,21 @@ describe('ProgressBar', () => {
 		expect(progressBar10).toBe('[###-------]');
 	});
 
+	it('Should not count the previous bytes in the speed When a download is resumed', () => {
+		const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+		const bar = new ProgressBar({}).addFile('pack.zip', 1);
+		const update = vi.spyOn(bar.instance, 'update');
+		const mebibyte = 1024 * 1024;
+
+		bar.restart(100 * mebibyte, 60 * mebibyte);
+		expect(update).toHaveBeenLastCalledWith(60, expect.objectContaining({ percentage: 60, speed: '[0.00 Bytes/s]', eta: '--:--' }));
+
+		now.mockReturnValue(2000);
+		bar.update(80 * mebibyte);
+		now.mockRestore();
+		expect(update).toHaveBeenLastCalledWith(80, expect.objectContaining({ percentage: 80, speed: '[10.00 MiB/s]', eta: '00:00:02' }));
+	});
+
 	it('Should format the progress bar correctly When details are disabled', () => {
 		const progressBar = new ProgressBar({ details: false });
 

@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { PartialFile } from '../PartialFile';
 import { Downloader } from './Downloader.ts';
 import type { IDownloaderConfig, IDownloaderResult } from './Downloader.types.ts';
 
 const CHUNKS = 4;
-const CHUNK_SIZE = 1000;
+const CHUNK_SIZE = 5000;
 const FILE_SIZE = CHUNKS * CHUNK_SIZE;
 
 const CONTENT = new Uint8Array(FILE_SIZE);
@@ -48,6 +49,7 @@ const fakeFetch = async (url: string, options: RequestInit = {}) => {
 		return new Response(null, { status: 302, headers: { location: `https://download1.mediafire.com/${name}` } });
 	}
 	const headers = { 'Content-Disposition': `attachment; filename="${name}.bin"`, 'Content-Length': String(FILE_SIZE) };
+	if (new Headers(options.headers).has('Range')) throw new Error('connection lost');
 	return new Response(options.method === 'HEAD' ? null : createBody(name), { headers });
 };
 
@@ -56,7 +58,7 @@ describe('Downloader', () => {
 
 	const download = (links: string[], config: Partial<IDownloaderConfig> = {}, prepare?: (downloader: Downloader) => void) =>
 		new Promise<IDownloaderResult>((resolve) => {
-			const downloader = new Downloader({ concurrencyLimit: 2, bufferSize: 1, ...config });
+			const downloader = new Downloader({ concurrencyLimit: 2, bufferSize: 1, retryDelay: 1, ...config });
 			prepare?.(downloader);
 			downloader.on('completed', resolve);
 			downloader.addLinks(links, output);
@@ -91,13 +93,51 @@ describe('Downloader', () => {
 		expect([...failedLinks.keys()]).toEqual([brokenLink]);
 	});
 
-	it('Should report the link and delete the partial file When the connection is lost', async () => {
+	it('Should report the link and keep the partial file When the connection is lost', async () => {
 		const cutLink = 'https://www.mediafire.com/file/cut';
 		const { downloadedFiles, failedLinks } = await download([cutLink]);
 
 		expect(downloadedFiles).toBe(0);
-		expect(failedLinks.get(cutLink)).toBe('connection lost');
-		expect(fs.readdirSync(output)).toEqual([]);
+		expect(failedLinks.get(cutLink)).toBe(i18n.__('errors.connectionLost', { reason: 'connection lost' }));
+		expect(fs.readdirSync(output)).toEqual(['cut.bin.mfdl']);
+	});
+
+	it('Should continue the partial file When the same link is downloaded again', async () => {
+		const cutLink = 'https://www.mediafire.com/file/cut';
+		await download([cutLink]);
+		const partialPath = path.join(output, 'cut.bin.mfdl');
+		const { size: downloaded } = fs.statSync(partialPath);
+		expect(PartialFile.open(partialPath)?.metadata.link).toBe(cutLink);
+
+		const ranges: (string | null)[] = [];
+		globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+			if (url.includes('/file/') || options.method === 'HEAD') return fakeFetch(url, options);
+			const range = new Headers(options.headers).get('Range');
+			ranges.push(range);
+			const [start, end] = (range as string).slice('bytes='.length).split('-').map(Number);
+			const content = CONTENT.slice(start, end ? end + 1 : FILE_SIZE);
+			return new Response(content, { status: 206, headers: { 'Content-Range': `bytes ${range}/${FILE_SIZE}` } });
+		}) as Mock;
+		const { downloadedFiles } = await download([cutLink]);
+
+		expect(downloadedFiles).toBe(1);
+		expect(ranges).toEqual(['bytes=0-4095', `bytes=${downloaded}-`]);
+		expect(fs.readdirSync(output)).toEqual(['cut.bin']);
+		expect(fs.statSync(path.join(output, 'cut.bin')).size).toBe(FILE_SIZE);
+	});
+
+	it('Should not continue a partial file When it belongs to another link', async () => {
+		const cutLink = 'https://www.mediafire.com/file/cut';
+		await download([cutLink]);
+		// Another link whose file has the same name
+		globalThis.fetch = vi.fn((url: string, options: RequestInit = {}) => {
+			if (url.includes('/file/')) return fakeFetch(cutLink, options);
+			return options.method === 'HEAD' ? fakeFetch(url, options) : new Response(CONTENT);
+		}) as Mock;
+		const { downloadedFiles } = await download(['https://www.mediafire.com/file/other']);
+
+		expect(downloadedFiles).toBe(1);
+		expect(fs.readdirSync(output).sort()).toEqual(['cut (1).bin', 'cut.bin.mfdl']);
 	});
 
 	it('Should draw the bars before stopping them When they are active', () => {
@@ -163,7 +203,7 @@ describe('Downloader', () => {
 
 		it.each([
 			['is altered', corrupted],
-			['is incomplete', CONTENT.slice(0, 100)],
+			['is too long', new Uint8Array(FILE_SIZE + 1)],
 		])('Should download the file again When the first one %s', async (_case, firstBody) => {
 			const requests = mockServer({ hashes: [SHA256], bodies: [firstBody, CONTENT] });
 			const { downloadedFiles, verifiedFiles, failedLinks } = await download([link]);
@@ -259,18 +299,6 @@ describe('Downloader', () => {
 				unverified: 0,
 			});
 			expect(requests).toEqual({ api: 0, file: 1 });
-		});
-
-		it('Should delete the file and report the link When it is not completely saved to disk', async () => {
-			mockServer({ hashes: [SHA256] });
-			fs.writeFileSync(filePath(), 'x');
-			const statSync = vi.spyOn(fs, 'statSync').mockReturnValueOnce(fs.statSync(filePath()));
-			const { downloadedFiles, failedLinks } = await download([link]);
-			statSync.mockRestore();
-
-			expect(downloadedFiles).toBe(0);
-			expect(failedLinks.get(link)).toBe(i18n.__('errors.sizeMismatch', { fileName: 'pack.bin' }));
-			expect(fs.readdirSync(output)).toEqual([]);
 		});
 
 		it.each([

@@ -93,6 +93,7 @@ export const download = async (
 		process.once('SIGINT', () => {
 			downloader.stopProgress();
 			console.log(i18n.__('messages.operationCancelled'));
+			console.log(i18n.__('messages.partialsKept'));
 			process.exit(130);
 		});
 	} catch (error) {

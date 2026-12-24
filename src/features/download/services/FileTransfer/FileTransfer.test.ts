@@ -1,0 +1,286 @@
+import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { Writable } from 'node:stream';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { i18n } from '@i18n/i18n.ts';
+
+import { ProgressBar } from '../../ui/ProgressBar';
+import { headerSize } from '../../utils/partialFormat';
+import type { IFileHash, IFileMetadata } from '../FileLink';
+import { PartialFile } from '../PartialFile';
+import { FileTransfer } from './FileTransfer.ts';
+import type { IFileTransferConfig } from './FileTransfer.types.ts';
+
+const content = randomBytes(200_000);
+const link = 'https://www.mediafire.com/file/yk4df25tarcjvd7/pack.bin/file';
+const getHash = (data: Uint8Array): IFileHash => ({ algorithm: 'sha256', value: createHash('sha256').update(data).digest('hex') });
+
+type Handler = (response: ServerResponse, data: Buffer, request: IncomingMessage) => void;
+
+describe('FileTransfer', () => {
+	let folder: string;
+	let server: http.Server;
+	let baseUrl: string;
+	let ranges: (string | undefined)[];
+	let served: Buffer;
+	// What the server does with each request. The remaining ones are answered completely
+	let handlers: Handler[];
+	let statuses: string[];
+
+	const sendAll: Handler = (response, data) => response.end(data);
+	const cutAfter =
+		(length: number): Handler =>
+		(response, data) => {
+			response.write(data.subarray(0, length), () => setTimeout(() => response.destroy(), 5));
+		};
+	const stallAfter =
+		(length: number): Handler =>
+		(response, data) => {
+			response.write(data.subarray(0, length));
+		};
+	const refuse: Handler = (response) => response.destroy();
+
+	beforeEach(async () => {
+		folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
+		ranges = [];
+		handlers = [];
+		statuses = [];
+		served = content;
+		server = http.createServer((request, response) => {
+			if (request.url === '/expired') {
+				response.writeHead(302, { Location: '/download_repair.php' }).end();
+				return;
+			}
+			if (request.url === '/download_repair.php') {
+				response.writeHead(200, { 'Content-Type': 'text/html' }).end('<html></html>');
+				return;
+			}
+			if (request.url === '/missing') {
+				ranges.push(request.headers.range);
+				response.writeHead(404).end();
+				return;
+			}
+			const { range } = request.headers;
+			ranges.push(range);
+			const [start, end] = range ? range.slice('bytes='.length).split('-').map(Number) : [0, 0];
+			const data = served.subarray(start, end ? end + 1 : served.length);
+			response.writeHead(range ? 206 : 200, {
+				...(request.url === '/unknown-size' ? {} : { 'Content-Length': data.length }),
+				...(range ? { 'Content-Range': `bytes ${start}-${start + data.length - 1}/${served.length}` } : {}),
+			});
+			const handler = handlers.shift() ?? sendAll;
+			handler(response, data, request);
+		});
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	});
+
+	afterEach(() => {
+		server.closeAllConnections();
+		server.close();
+		fs.rmSync(folder, { recursive: true, force: true });
+	});
+
+	const filePath = () => path.join(folder, 'pack.bin');
+	const partialPath = () => `${filePath()}.mfdl`;
+	const getMetadata = (changes: Partial<IFileMetadata> = {}): IFileMetadata => ({
+		url: `${baseUrl}/file`,
+		fileName: 'pack.bin',
+		size: served.length,
+		hash: getHash(served),
+		...changes,
+	});
+
+	const createTransfer = (config: Partial<IFileTransferConfig> = {}) => {
+		const progressBar = new ProgressBar({}).addFile('pack.bin', served.length);
+		vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => statuses.push(status));
+		return new FileTransfer({
+			link,
+			filePath: filePath(),
+			metadata: getMetadata(),
+			partialFile: null,
+			progressBar,
+			headers: { 'User-Agent': 'test' },
+			bufferSize: 1,
+			retryDelay: 1,
+			stallTimeout: 100,
+			getMetadata: async () => getMetadata(),
+			...config,
+		});
+	};
+
+	const createPartial = (downloaded: number, data: Buffer = content, metadata: Partial<IFileMetadata> = {}): PartialFile => {
+		const { url, ...file } = getMetadata({ size: data.length, hash: getHash(data), ...metadata });
+		const partialFile = PartialFile.create(filePath(), { ...file, link, directLink: url, quickKey: null, startedAt: '' });
+		fs.appendFileSync(partialPath(), data.subarray(headerSize, downloaded));
+		return partialFile;
+	};
+
+	const expectFinished = (data: Buffer = content) => {
+		expect(fs.readdirSync(folder)).toEqual(['pack.bin']);
+		expect(fs.readFileSync(filePath()).equals(data)).toBe(true);
+	};
+
+	it.each([
+		['is bigger than the header', content],
+		['has the size of the header', content.subarray(0, headerSize)],
+		['is smaller than the header', content.subarray(0, 249)],
+		['is empty', Buffer.alloc(0)],
+	])('Should leave only the real file When it %s', async (_case, data) => {
+		served = data;
+		expect(await createTransfer().run()).toBe(filePath());
+		expectFinished(data);
+		expect(ranges).toEqual([undefined]);
+		expect(statuses).toEqual([]);
+	});
+
+	it('Should use the exact size of the server When the page only has the rounded one', async () => {
+		await createTransfer({ metadata: getMetadata({ size: 12, hash: null }) }).run();
+		expectFinished();
+	});
+
+	it('Should save the whole file When the server does not send its size', async () => {
+		await createTransfer({ metadata: getMetadata({ url: `${baseUrl}/unknown-size`, size: 0, hash: null }) }).run();
+		expectFinished();
+	});
+
+	it('Should continue from the last received byte When the connection is lost', async () => {
+		handlers = [cutAfter(90_000)];
+		await createTransfer().run();
+		expectFinished();
+		expect(ranges).toEqual([undefined, 'bytes=90000-']);
+		expect(statuses).toEqual(['reconnecting', 'resuming']);
+	});
+
+	it('Should continue the download When it is cut before the end of the header', async () => {
+		handlers = [cutAfter(100), cutAfter(50)];
+		await createTransfer().run();
+		expectFinished();
+		expect(ranges).toEqual([undefined, 'bytes=100-', 'bytes=150-']);
+	});
+
+	it('Should reconnect When the server stops sending data', async () => {
+		handlers = [stallAfter(50_000)];
+		await createTransfer().run();
+		expectFinished();
+		expect(ranges).toEqual([undefined, 'bytes=50000-']);
+	});
+
+	it('Should finish the download When there are many cuts but it advances', async () => {
+		handlers = Array.from({ length: 12 }, () => cutAfter(10_000));
+		await createTransfer().run();
+		expectFinished();
+		expect(ranges).toHaveLength(13);
+	});
+
+	it('Should keep the partial file When it does not advance after five retries', async () => {
+		handlers = [cutAfter(90_000), ...Array.from({ length: 5 }, () => refuse)];
+		await expect(createTransfer().run()).rejects.toThrow(i18n.__('errors.connectionLost', { reason: '' }).slice(0, 10));
+
+		expect(ranges).toHaveLength(6);
+		expect(statuses.at(-1)).toBe('failed');
+		expect(fs.readdirSync(folder)).toEqual(['pack.bin.mfdl']);
+		const partialFile = PartialFile.open(partialPath());
+		expect(partialFile?.downloaded).toBe(90_000);
+		expect(partialFile?.metadata).toMatchObject({ link, quickKey: 'yk4df25tarcjvd7', size: content.length, hash: getHash(content) });
+	});
+
+	it('Should not leave a partial file When nothing was received', async () => {
+		handlers = Array.from({ length: 6 }, () => refuse);
+		await expect(createTransfer().run()).rejects.toThrow();
+		expect(fs.readdirSync(folder)).toEqual([]);
+	});
+
+	it('Should keep the partial file without retrying When the disk fails', async () => {
+		const partialFile = createPartial(50_000);
+		vi.spyOn(partialFile, 'createWriteStream').mockReturnValue(
+			new Writable({ write: (_chunk, _encoding, callback) => callback(new Error('ENOSPC')) }) as fs.WriteStream,
+		);
+		await expect(createTransfer({ partialFile }).run()).rejects.toThrow('ENOSPC');
+		expect(ranges).toHaveLength(2);
+		expect(PartialFile.open(partialPath())?.downloaded).toBe(50_000);
+	});
+
+	describe('Partial file', () => {
+		it.each([
+			['is halfway', 100_000, ['bytes=0-4095', 'bytes=100000-']],
+			['has all the bytes', content.length, ['bytes=0-4095']],
+			['only has the header', 0, [undefined]],
+		])('Should finish the file When it %s', async (_case, downloaded, expectedRanges) => {
+			await createTransfer({ partialFile: createPartial(downloaded) }).run();
+			expectFinished();
+			expect(ranges).toEqual(expectedRanges);
+		});
+
+		it('Should only check the size When there is no hash', async () => {
+			const partialFile = createPartial(100_000, content, { hash: null });
+			await createTransfer({ partialFile, metadata: getMetadata({ hash: null }) }).run();
+			expectFinished();
+		});
+
+		it('Should request a new direct link When the saved one is expired', async () => {
+			const partialFile = createPartial(100_000);
+			const renew = vi.fn(async () => getMetadata());
+			const metadata = getMetadata({ url: `${baseUrl}/expired` });
+			await createTransfer({ partialFile, metadata, getMetadata: renew }).run();
+			expectFinished();
+			expect(renew).toHaveBeenCalledTimes(1);
+			expect(partialFile.metadata.directLink).toBe(`${baseUrl}/file`);
+		});
+
+		it('Should be kept When the link is no longer available', async () => {
+			const partialFile = createPartial(100_000);
+			const transfer = createTransfer({ partialFile, metadata: getMetadata({ url: `${baseUrl}/expired` }), getMetadata: async () => null });
+			await expect(transfer.run()).rejects.toThrow(i18n.__('errors.linkUnavailable'));
+			expect(PartialFile.open(partialPath())?.downloaded).toBe(100_000);
+		});
+
+		it('Should be kept without retrying When the server rejects the new link', async () => {
+			const partialFile = createPartial(100_000);
+			const metadata = getMetadata({ url: `${baseUrl}/missing` });
+			await expect(createTransfer({ partialFile, metadata, getMetadata: async () => metadata }).run()).rejects.toThrow('404');
+			expect(ranges).toHaveLength(2);
+			expect(PartialFile.open(partialPath())?.downloaded).toBe(100_000);
+		});
+
+		it('Should start over When the file has another hash on MediaFire', async () => {
+			const partialFile = createPartial(100_000, randomBytes(150_000));
+			await createTransfer({ partialFile }).run();
+			expectFinished();
+			expect(ranges).toEqual([undefined]);
+			expect(statuses).toEqual(['changed']);
+		});
+
+		it('Should start over When the hash changed and the saved link is expired', async () => {
+			const previousContent = randomBytes(150_000);
+			const partialFile = createPartial(100_000, previousContent);
+			const metadata = getMetadata({ url: `${baseUrl}/expired`, hash: getHash(previousContent) });
+			await createTransfer({ partialFile, metadata }).run();
+			expectFinished();
+			expect(statuses).toEqual(['resuming', 'changed']);
+		});
+
+		it('Should start over When there is no hash but the size changed', async () => {
+			const partialFile = createPartial(100_000, randomBytes(150_000), { hash: null });
+			await createTransfer({ partialFile, metadata: getMetadata({ hash: null }) }).run();
+			expectFinished();
+			expect(statuses).toEqual(['resuming', 'changed']);
+		});
+
+		it('Should download the file again When the saved bytes are damaged', async () => {
+			const damaged = Buffer.from(content);
+			damaged.fill(0, 50_000, 60_000);
+			const partialFile = createPartial(100_000, damaged, { hash: getHash(content) });
+			await createTransfer({ partialFile }).run();
+			expectFinished();
+			expect(ranges).toEqual(['bytes=0-4095', 'bytes=100000-', undefined]);
+			expect(statuses).toEqual(['resuming', 'retrying']);
+		});
+	});
+});

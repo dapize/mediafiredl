@@ -16,10 +16,14 @@
 		"noVerify": "Do not check the integrity of the downloaded files"
 	},
 	"status": {
+		"resuming": "Resuming",
+		"reconnecting": "Reconnecting",
+		"changed": "Changed on MediaFire, starting over",
 		"verified": "Verified",
 		"unverified": "Not verified",
 		"retrying": "Retrying",
-		"corrupted": "Corrupted"
+		"corrupted": "Corrupted",
+		"failed": "Failed"
 	},
 	"metadata": {
 		"link": "Link",
@@ -49,6 +53,10 @@
 		"invalidMaxDownloads": "Invalid maximum number of downloads: {{{value}}}",
 		"hashMismatch": "{{{fileName}}} is corrupted: its hash does not match the one on MediaFire",
 		"sizeMismatch": "{{{fileName}}} was not completely saved to disk",
+		"connectionLost": "The connection was lost ({{{reason}}})",
+		"noData": "the server stopped sending data",
+		"incompleteDownload": "the download ended too soon",
+		"linkUnavailable": "The link is no longer available",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
 		"invalidBufferSize": "Invalid buffer size number: {{{value}}}",
@@ -74,6 +82,7 @@
 		"exportedHeaders": "You can now edit this file and use it with",
 		"softwareUseful": "Please, if you find this software useful, leave me a star on GitHub",
 		"operationCancelled": "Operation cancelled by the user (Ctrl+C)",
+		"partialsKept": "The unfinished downloads are kept. Run the same command again to continue them",
 		"exportCancelled": "Export canceled!"
 	},
 	"integrityVerified": {

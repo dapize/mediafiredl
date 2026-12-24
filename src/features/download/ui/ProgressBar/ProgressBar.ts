@@ -5,9 +5,14 @@ import { MultiBar, type Options, type Params, Presets } from 'cli-progress';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import type { FileStatus, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types.ts';
+import { convertMsToTime } from '../../utils/convertMsToTime';
+import { formatBytes } from '../../utils/formatBytes';
+import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
+import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types.ts';
 
 export class ProgressBar {
+	private static readonly activeStatuses: FileStatus[] = ['resuming', 'reconnecting', 'changed', 'retrying'];
+
 	private details: boolean;
 	public multiBar: MultiBar;
 
@@ -25,6 +30,51 @@ export class ProgressBar {
 		);
 	}
 
+	public addFile(fileName: string, initialSize: number): ICustomSingleBar {
+		let startTime = performance.now();
+		let totalSize = initialSize;
+		let previouslyDownloaded = 0;
+		const progressBar = this.multiBar.create(100, 0);
+		progressBar.setTotal(totalSize);
+
+		return {
+			update: (downloaded: number) => {
+				const elapsedTime = performance.now() - startTime;
+				const elapsedFormated = convertMsToTime(elapsedTime);
+				// The bytes of a previous download do not count for the speed of this one
+				const received = downloaded - previouslyDownloaded;
+				const speed = received > 0 ? received / (elapsedTime / 1000) : 0;
+				const etaFormated = speed > 0 ? convertMsToTime(((totalSize - downloaded) / speed) * 1000) : '--:--';
+				const downloadedInMiB = (downloaded / 1024 / 1024).toFixed(2);
+				const percentage = totalSize > 0 ? (downloaded / totalSize) * 100 : 0;
+
+				progressBar.update(Number(downloadedInMiB), {
+					elapsed: elapsedFormated,
+					percentage,
+					value: formatBytes(downloaded),
+					total: formatBytes(totalSize),
+					speed: `[${formatBytes(speed)}/s]`,
+					eta: etaFormated,
+					fileName,
+				});
+			},
+			instance: progressBar,
+			completed() {
+				this.update(totalSize);
+			},
+			restart(newSize: number, downloaded: number) {
+				startTime = performance.now();
+				totalSize = newSize;
+				previouslyDownloaded = downloaded;
+				progressBar.setTotal(totalSize);
+				this.update(downloaded);
+			},
+			setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => {
+				progressBar.update({ status, algorithm });
+			},
+		};
+	}
+
 	private formatBar(_options: Options, params: Params, payload: IPayloadFormatBar) {
 		if (!payload.elapsed) return '';
 		const { elapsed, percentage, value, total, speed, eta, fileName, status, algorithm } = payload;
@@ -34,7 +84,7 @@ export class ProgressBar {
 
 		const progress = `${chalk.white(formattedFileName)} ${progressBar} ${chalk.green(`${percentage.toFixed(0)}%`)}`;
 
-		const isFinished = status !== undefined && status !== 'retrying';
+		const isFinished = status !== undefined && !ProgressBar.activeStatuses.includes(status);
 		const info: string[] = [];
 		if (this.details) {
 			const timeInfo = isFinished ? `[Elap: ${elapsed}]` : `[Elap: ${elapsed} | ETA: ${eta}]`;
@@ -54,8 +104,12 @@ export class ProgressBar {
 		const styles = {
 			verified: chalk.green(`✔ ${i18n.__('status.verified')}`),
 			unverified: chalk.yellow(`⚠ ${i18n.__('status.unverified')}`),
+			resuming: chalk.cyanBright(`↻ ${i18n.__('status.resuming')}`),
+			reconnecting: chalk.yellow(`↻ ${i18n.__('status.reconnecting')}`),
+			changed: chalk.yellow(`↻ ${i18n.__('status.changed')}`),
 			retrying: chalk.yellow(`↻ ${i18n.__('status.retrying')}`),
 			corrupted: chalk.red(`✖ ${i18n.__('status.corrupted')}`),
+			failed: chalk.red(`✖ ${i18n.__('status.failed')}`),
 		};
 		return styles[status];
 	}

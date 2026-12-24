@@ -1,6 +1,8 @@
+import type { SingleBar } from 'cli-progress';
+
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
-export type FileStatus = 'verified' | 'unverified' | 'retrying' | 'corrupted';
+export type FileStatus = 'resuming' | 'reconnecting' | 'changed' | 'retrying' | 'verified' | 'unverified' | 'corrupted' | 'failed';
 
 export interface IProgressBarConfig {
 	details?: boolean;
@@ -16,4 +18,12 @@ export interface IPayloadFormatBar {
 	eta: string;
 	status?: FileStatus;
 	algorithm?: HashAlgorithm;
+}
+
+export interface ICustomSingleBar {
+	completed: () => void;
+	update: (downloaded: number) => void;
+	restart: (totalSize: number, downloaded: number) => void;
+	setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => void;
+	instance: SingleBar;
 }

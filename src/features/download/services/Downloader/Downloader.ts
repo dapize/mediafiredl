@@ -1,33 +1,18 @@
-import { createHash } from 'node:crypto';
 import Events from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
-import { PassThrough, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { type FileStatus, ProgressBar } from '../../ui/ProgressBar';
-import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
-import { convertMsToTime } from '../../utils/convertMsToTime';
+import { ProgressBar } from '../../ui/ProgressBar';
 import { formatBytes } from '../../utils/formatBytes';
-import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
-import { getUniquePath } from '../../utils/getUniquePath';
 import { downloadHeaders, type IHeaders } from '../../utils/headers';
-import { FileLink } from '../FileLink';
+import { FileLink, type IFileMetadata } from '../FileLink';
+import { FileTransfer } from '../FileTransfer';
 import { FolderLink } from '../FolderLink';
-import type {
-	ICustomSingleBar,
-	IDownloaderConfig,
-	IDownloaderResult,
-	IFileMetadata,
-	ILinkQueue,
-	IMetadata,
-	ISaveFileArgs,
-	IWriteDiskArgs,
-} from './Downloader.types.ts';
+import { LocalFiles } from '../LocalFiles';
+import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata } from './Downloader.types.ts';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;
@@ -39,12 +24,14 @@ export class Downloader extends Events {
 	private downloadedFiles: number;
 	private verifiedFiles: number;
 	private unverifiedFiles: Set<string>;
-	private usedPaths: Set<string>;
+	private localFiles: LocalFiles;
 	private verify: boolean;
 	private inspect: boolean;
 	private beautify: boolean;
 	private currentHeaders: IHeaders;
 	private bufferSize: number;
+	private retryDelay?: number;
+	private stallTimeout?: number;
 
 	constructor(config: IDownloaderConfig) {
 		super();
@@ -59,10 +46,12 @@ export class Downloader extends Events {
 		this.downloadedFiles = 0;
 		this.verifiedFiles = 0;
 		this.unverifiedFiles = new Set();
-		this.usedPaths = new Set();
+		this.localFiles = new LocalFiles();
 		this.verify = config.verify ?? true;
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
+		this.retryDelay = config.retryDelay;
+		this.stallTimeout = config.stallTimeout;
 	}
 
 	public setCustomHeaders(headers: IHeaders): void {
@@ -154,158 +143,35 @@ export class Downloader extends Events {
 	}
 
 	private async downloadFileLink(link: string, metadata: IFileMetadata, output: string): Promise<void> {
-		const responseBody = await this.requestFile(metadata);
-		// Different links can share the file name and the output folder
-		const filePath = getUniquePath(path.resolve(output, metadata.fileName), this.usedPaths);
-		this.usedPaths.add(filePath);
-		const progressBar = this.newProgressBar(path.basename(filePath), metadata.size);
+		const { filePath, partialFile } = this.localFiles.find(link, output, metadata.fileName);
+		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
+		const progressBar = this.progressBar.addFile(path.basename(filePath), metadata.size);
 		try {
-			const isIntact = await this.saveFile({ metadata, responseBody, filePath, progressBar });
-			if (!isIntact) await this.retryDownload(link, metadata, filePath, progressBar);
+			const transfer = new FileTransfer({
+				link,
+				filePath,
+				metadata: { ...metadata, hash },
+				partialFile,
+				progressBar,
+				headers: this.currentHeaders,
+				bufferSize: this.bufferSize,
+				retryDelay: this.retryDelay,
+				stallTimeout: this.stallTimeout,
+				getMetadata: () => this.getMetadata(link),
+			});
+			await transfer.run();
 		} finally {
 			progressBar.instance.stop();
 		}
 
 		this.downloadedFiles += 1;
 		if (!this.verify) return;
-		if (metadata.hash) {
+		if (hash) {
 			this.verifiedFiles += 1;
-			progressBar.setStatus('verified', metadata.hash.algorithm);
+			progressBar.setStatus('verified', hash.algorithm);
 		} else {
 			this.unverifiedFiles.add(link);
 			progressBar.setStatus('unverified');
-		}
-	}
-
-	// Requests the direct link and the hash again: the previous ones can be expired or outdated
-	private async retryDownload(link: string, previous: IFileMetadata, filePath: string, progressBar: ICustomSingleBar): Promise<void> {
-		progressBar.setStatus('retrying');
-		progressBar.restart(previous.size);
-		const corruptedError = new Error(i18n.__('errors.hashMismatch', { fileName: path.basename(filePath) }));
-		try {
-			const current = await this.getMetadata(link);
-			if (!current) throw corruptedError;
-			const metadata = { ...current, hash: current.hash ?? previous.hash };
-			const responseBody = await this.requestFile(metadata);
-			progressBar.restart(metadata.size);
-			const isIntact = await this.saveFile({ metadata, responseBody, filePath, progressBar });
-			if (!isIntact) throw corruptedError;
-		} catch (error) {
-			progressBar.setStatus('corrupted');
-			throw error;
-		}
-	}
-
-	private async requestFile({ url, fileName }: IFileMetadata): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
-		const response = await fetch(url, {
-			headers: this.currentHeaders,
-		});
-		if (!response.ok) {
-			throw new Error(
-				i18n.__('errors.failedDownload', {
-					fileName,
-					responseStatus: String(response.status),
-					responseStatusText: response.statusText,
-				}),
-			);
-		}
-		if (!response.body) {
-			throw new Error(`${i18n.__('errors.emptyResponse')}: ${fileName} ${url}`);
-		}
-		return response.body;
-	}
-
-	// Returns false, without leaving the file on disk, when its hash is not the one that MediaFire has
-	private async saveFile({ metadata: { hash }, responseBody, filePath, progressBar }: ISaveFileArgs): Promise<boolean> {
-		checkAndCreateFolder(path.dirname(filePath));
-		const downloadedHash = await this.writeToDisk({ responseBody, filePath, progressBar, algorithm: hash?.algorithm });
-		if (!hash || downloadedHash === hash.value) return true;
-
-		this.deleteFile(filePath);
-		return false;
-	}
-
-	private newProgressBar(fileName: string, initialSize: number): ICustomSingleBar {
-		let startTime = performance.now();
-		let totalSize = initialSize;
-		const progressBar = this.progressBar.multiBar.create(100, 0);
-		progressBar.setTotal(totalSize);
-
-		return {
-			update: (downloaded: number) => {
-				const elapsedTime = performance.now() - startTime;
-				const elapsedFormated = convertMsToTime(elapsedTime);
-				const speed = downloaded > 0 ? downloaded / (elapsedTime / 1000) : 0;
-				const etaFormated = speed > 0 ? convertMsToTime(((totalSize - downloaded) / speed) * 1000) : '--:--';
-				const downloadedInMiB = (downloaded / 1024 / 1024).toFixed(2);
-				const percentage = totalSize > 0 ? (downloaded / totalSize) * 100 : 0;
-
-				progressBar.update(Number(downloadedInMiB), {
-					elapsed: elapsedFormated,
-					percentage,
-					value: formatBytes(downloaded),
-					total: formatBytes(totalSize),
-					speed: `[${formatBytes(speed)}/s]`,
-					eta: etaFormated,
-					fileName,
-				});
-			},
-			instance: progressBar,
-			completed() {
-				this.update(totalSize);
-			},
-			restart(newSize: number) {
-				startTime = performance.now();
-				totalSize = newSize;
-				progressBar.setTotal(totalSize);
-				this.update(0);
-			},
-			setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => {
-				progressBar.update({ status, algorithm });
-			},
-		};
-	}
-
-	// Returns the hash of the received chunks, calculated while they are written to disk, or null without an algorithm
-	private async writeToDisk({ responseBody, filePath, progressBar, algorithm }: IWriteDiskArgs): Promise<string | null> {
-		const hasher = algorithm ? createHash(algorithm) : null;
-		const fileStream = fs.createWriteStream(filePath);
-		const ramBuffer = new PassThrough({
-			highWaterMark: this.bufferSize * 1024 * 1024,
-		});
-		let downloaded = 0;
-
-		const progress = new Transform({
-			transform(chunk, _, cb) {
-				downloaded += chunk.length;
-				hasher?.update(chunk);
-				progressBar.update(downloaded);
-				cb(null, chunk);
-			},
-		});
-
-		const downloadPromise = pipeline(responseBody, progress, ramBuffer);
-		const writePromise = pipeline(ramBuffer, fileStream);
-
-		try {
-			await Promise.all([downloadPromise, writePromise]);
-			if (fs.statSync(filePath).size !== downloaded) {
-				throw new Error(i18n.__('errors.sizeMismatch', { fileName: path.basename(filePath) }));
-			}
-			progressBar.completed();
-			return hasher ? hasher.digest('hex') : null;
-		} catch (error) {
-			this.deleteFile(filePath);
-			throw error;
-		}
-	}
-
-	private deleteFile(filePath: string) {
-		if (!fs.existsSync(filePath)) return;
-		try {
-			fs.unlinkSync(filePath);
-		} catch (_err) {
-			console.warn(`${i18n.__('warnings.deletePartial')}: ${filePath}`);
 		}
 	}
 

@@ -1,8 +1,4 @@
-import type { SingleBar } from 'cli-progress';
-
-import type { FileStatus } from '../../ui/ProgressBar';
-import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
-import type { IFileHash, ILinkDetails } from '../FileLink';
+import type { IFileMetadata } from '../FileLink';
 
 export interface IDownloaderConfig {
 	concurrencyLimit: number;
@@ -11,6 +7,8 @@ export interface IDownloaderConfig {
 	beautify?: boolean;
 	bufferSize: number;
 	verify?: boolean;
+	retryDelay?: number;
+	stallTimeout?: number;
 }
 
 export interface IDownloaderResult {
@@ -21,45 +19,9 @@ export interface IDownloaderResult {
 	failedLinks: Map<string, string>;
 }
 
-export interface IPayloadFormatBar {
-	fileName: string;
-	elapsed: string;
-	percentage: number;
-	value: string;
-	total: string;
-	speed: string;
-	eta: string;
-}
-
-export interface ICustomSingleBar {
-	completed: () => void;
-	update: (downloader: number) => void;
-	restart: (totalSize: number) => void;
-	setStatus: (status: FileStatus, algorithm?: HashAlgorithm) => void;
-	instance: SingleBar;
-}
-
-export interface IWriteDiskArgs {
-	responseBody: ReadableStream<Uint8Array<ArrayBuffer>>;
-	filePath: string;
-	progressBar: ICustomSingleBar;
-	algorithm?: HashAlgorithm;
-}
-
-export interface ISaveFileArgs {
-	metadata: IFileMetadata;
-	responseBody: ReadableStream<Uint8Array<ArrayBuffer>>;
-	filePath: string;
-	progressBar: ICustomSingleBar;
-}
-
 export interface ILinkQueue {
 	link: string;
 	output: string;
-}
-
-export interface IFileMetadata extends ILinkDetails {
-	hash: IFileHash | null;
 }
 
 export interface IMetadata extends IFileMetadata {
