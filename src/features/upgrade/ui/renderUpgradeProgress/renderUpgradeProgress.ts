@@ -2,8 +2,8 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { toMiB } from '../../utils/toMiB/index.ts';
-import { paintFire } from '../paintFire/index.ts';
+import { toMiB } from '../../utils/toMiB';
+import { paintFire } from '../paintFire';
 
 const barColumns = 20;
 

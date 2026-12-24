@@ -4,15 +4,15 @@ import { i18n } from '@i18n/i18n.ts';
 
 import { sanitizeFileName } from '@helpers/sanitizeFileName.ts';
 
-import { convertToBytes } from '@utils/convertToBytes/index.ts';
-import { decodeHtml } from '@utils/decodeHtml/index.ts';
-import { getHashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
-import { getQuickKey } from '@utils/getQuickKey/index.ts';
-import { getRandomUserAgent } from '@utils/getRandomUserAgent/index.ts';
-import { scrapingHeaders } from '@utils/headers/index.ts';
-import { isCloudflareChallenge } from '@utils/isCloudflareChallenge/index.ts';
-import { mediafireFetch } from '@utils/mediafireFetch/index.ts';
-import { smartDecode } from '@utils/smartDecode/index.ts';
+import { convertToBytes } from '@utils/convertToBytes';
+import { decodeHtml } from '@utils/decodeHtml';
+import { getHashAlgorithm } from '@utils/getHashAlgorithm';
+import { getQuickKey } from '@utils/getQuickKey';
+import { getRandomUserAgent } from '@utils/getRandomUserAgent';
+import { scrapingHeaders } from '@utils/headers';
+import { isCloudflareChallenge } from '@utils/isCloudflareChallenge';
+import { mediafireFetch } from '@utils/mediafireFetch';
+import { smartDecode } from '@utils/smartDecode';
 
 import type { IFileHash, IFileInfo, IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
 

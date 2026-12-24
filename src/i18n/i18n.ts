@@ -1,6 +1,6 @@
 import i18n from 'i18n';
 
-import { getOsLanguage } from '@utils/getOsLanguage/index.ts';
+import { getOsLanguage } from '@utils/getOsLanguage';
 
 import EnTranslation from './locales/en.json' with { type: 'json' };
 import EsTranslation from './locales/es.json' with { type: 'json' };

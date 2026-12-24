@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { mediafireFetch } from '@utils/mediafireFetch/index.ts';
+import { mediafireFetch } from '@utils/mediafireFetch';
 
 import { FileLink } from './FileLink.ts';
 
 globalThis.fetch = vi.fn() as Mock;
 
-vi.mock('@utils/mediafireFetch/index.ts', () => ({
+vi.mock('@utils/mediafireFetch', () => ({
 	mediafireFetch: vi.fn((...args: Parameters<typeof fetch>) => fetch(...args)),
 }));
 

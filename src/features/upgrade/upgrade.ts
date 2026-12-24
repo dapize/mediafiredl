@@ -6,13 +6,13 @@ import chalk from 'chalk';
 import { i18n } from '@i18n/i18n.ts';
 
 import packageJson from '../../../package.json' with { type: 'json' };
-import { type IReleaseAsset, UpgradeError, Upgrader } from './services/Upgrader/index.ts';
-import { brandBlue, brandOrange } from './ui/brandColors/index.ts';
-import { renderLogo } from './ui/renderLogo/index.ts';
-import { renderUpgradeProgress } from './ui/renderUpgradeProgress/index.ts';
-import { getReleaseAssetName } from './utils/getReleaseAssetName/index.ts';
-import { isNewerVersion } from './utils/isNewerVersion/index.ts';
-import { toMiB } from './utils/toMiB/index.ts';
+import { type IReleaseAsset, UpgradeError, Upgrader } from './services/Upgrader';
+import { brandBlue, brandOrange } from './ui/brandColors';
+import { renderLogo } from './ui/renderLogo';
+import { renderUpgradeProgress } from './ui/renderUpgradeProgress';
+import { getReleaseAssetName } from './utils/getReleaseAssetName';
+import { isNewerVersion } from './utils/isNewerVersion';
+import { toMiB } from './utils/toMiB';
 
 const { version: currentVersion } = packageJson;
 

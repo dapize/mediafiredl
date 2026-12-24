@@ -1,4 +1,4 @@
-import type { HashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
+import type { HashAlgorithm } from '@utils/getHashAlgorithm';
 
 export type FileStatus = 'verified' | 'unverified' | 'retrying' | 'corrupted';
 

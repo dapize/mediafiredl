@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 
-import { brandBlue } from '../brandColors/index.ts';
-import { paintFire } from '../paintFire/index.ts';
+import { brandBlue } from '../brandColors';
+import { paintFire } from '../paintFire';
 
 const logo = [
 	['█▀▄▀█ █▀▀ █▀▀▄ █ █▀▀█', '█▀▀ █ █▀▀█ █▀▀', '█▀▀▄ █'],

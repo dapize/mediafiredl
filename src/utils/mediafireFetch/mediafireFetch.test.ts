@@ -2,11 +2,11 @@ import process from 'node:process';
 
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { httpsFetch } from '@utils/httpsFetch/index.ts';
+import { httpsFetch } from '@utils/httpsFetch';
 
 import { mediafireFetch } from './mediafireFetch.ts';
 
-vi.mock('@utils/httpsFetch/index.ts', () => ({ httpsFetch: vi.fn() }));
+vi.mock('@utils/httpsFetch', () => ({ httpsFetch: vi.fn() }));
 
 const link = 'https://www.mediafire.com/file/yk4df25tarcjvd7/pack.png/file';
 const options = { method: 'HEAD', redirect: 'manual' } as const;

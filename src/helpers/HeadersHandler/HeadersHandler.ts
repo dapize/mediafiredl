@@ -8,7 +8,7 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { downloadHeaders, type IHeaders } from '@utils/headers/index.ts';
+import { downloadHeaders, type IHeaders } from '@utils/headers';
 
 const parseJSON = (content: string): IHeaders => {
 	try {

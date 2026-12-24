@@ -5,12 +5,12 @@ import { ExitPromptError } from '@inquirer/core';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
-import { Downloader, type IDownloaderResult } from '@services/Downloader/index.ts';
+import { Downloader, type IDownloaderResult } from '@services/Downloader';
 
-import { HeadersHandler } from '@helpers/HeadersHandler/index.ts';
-import { readLinksFromFile } from '@helpers/readLinksFromFile/index.ts';
+import { HeadersHandler } from '@helpers/HeadersHandler';
+import { readLinksFromFile } from '@helpers/readLinksFromFile';
 
-import { checkAndCreateFolder } from '@utils/checkAndCreateFolder/index.ts';
+import { checkAndCreateFolder } from '@utils/checkAndCreateFolder';
 
 export const download = async (
 	args: string[],

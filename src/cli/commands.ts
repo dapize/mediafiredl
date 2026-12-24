@@ -4,8 +4,8 @@ import { Command } from 'commander';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { download } from '@features/download/index.ts';
-import { removeOldBinary, upgrade } from '@features/upgrade/index.ts';
+import { download } from '@features/download';
+import { removeOldBinary, upgrade } from '@features/upgrade';
 
 import packageJson from '../../package.json' with { type: 'json' };
 

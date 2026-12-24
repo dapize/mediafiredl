@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import process from 'node:process';
 
-import { getReleaseAssetName } from '../getReleaseAssetName/index.ts';
+import { getReleaseAssetName } from '../getReleaseAssetName';
 
 // Deletes the binary that an upgrade replaced on Windows, where it can not be deleted while it is running
 export const removeOldBinary = (binaryPath: string): void => {

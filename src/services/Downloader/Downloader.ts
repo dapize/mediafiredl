@@ -8,17 +8,17 @@ import { pipeline } from 'node:stream/promises';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
-import { FileLink } from '@services/FileLink/index.ts';
-import { FolderLink } from '@services/FolderLink/index.ts';
+import { FileLink } from '@services/FileLink';
+import { FolderLink } from '@services/FolderLink';
 
-import { type FileStatus, ProgressBar } from '@helpers/ProgressBar/index.ts';
+import { type FileStatus, ProgressBar } from '@helpers/ProgressBar';
 
-import { checkAndCreateFolder } from '@utils/checkAndCreateFolder/index.ts';
-import { convertMsToTime } from '@utils/convertMsToTime/index.ts';
-import { formatBytes } from '@utils/formatBytes/index.ts';
-import type { HashAlgorithm } from '@utils/getHashAlgorithm/index.ts';
-import { getUniquePath } from '@utils/getUniquePath/index.ts';
-import { downloadHeaders, type IHeaders } from '@utils/headers/index.ts';
+import { checkAndCreateFolder } from '@utils/checkAndCreateFolder';
+import { convertMsToTime } from '@utils/convertMsToTime';
+import { formatBytes } from '@utils/formatBytes';
+import type { HashAlgorithm } from '@utils/getHashAlgorithm';
+import { getUniquePath } from '@utils/getUniquePath';
+import { downloadHeaders, type IHeaders } from '@utils/headers';
 
 import type {
 	ICustomSingleBar,

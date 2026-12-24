@@ -9,7 +9,7 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { replaceBinary } from '../../utils/replaceBinary/index.ts';
+import { replaceBinary } from '../../utils/replaceBinary';
 import { UpgradeError } from './UpgradeError.ts';
 import type { IGithubRelease, IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types.ts';
 

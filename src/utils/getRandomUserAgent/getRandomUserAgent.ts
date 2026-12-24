@@ -1,4 +1,4 @@
-import { getRandomInt } from '@utils/getRandomInt/index.ts';
+import { getRandomInt } from '@utils/getRandomInt';
 
 const platforms = [
 	'Windows NT 10.0; Win64; x64',
