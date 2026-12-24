@@ -6,7 +6,7 @@ import { FolderLink } from './FolderLink.ts';
 
 const exampleLinks = [
 	'https://www.mediafire.com/folder/g7ngswqmdobu6/Pack+10',
-	'https://www.mediafire.com/folder/izeumkc2778r2/TODO+PARA+EL+VIAJE+A+ESPA\u00d1A2',
+	'https://www.mediafire.com/folder/oxl2bgt4qpudu/Mapas+de+Halo+CE',
 	'https://www.mediafire.com/folder/xqub019s2e2l1/no_more_slimes',
 ];
 
@@ -55,7 +55,7 @@ describe('FolderLink Class Tests', () => {
 		});
 
 		const folderLink = new FolderLink(exampleLinks[1]);
-		const result = await folderLink['getFoldersFromFolder']('izeumkc2778r2');
+		const result = await folderLink['getFoldersFromFolder']('oxl2bgt4qpudu');
 		expect(result).toEqual([
 			'https://www.mediafire.com/folder/abcd1234/SubFolder1',
 			'https://www.mediafire.com/folder/efgh5678/SubFolder2',
