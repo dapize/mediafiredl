@@ -62,7 +62,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           mkdir -p bin dist
-          bun build ./src/cli/commands.ts --target=node --format=cjs --minify --outfile dist/cli.cjs
+          bun build ./src/cli/commands.ts --target=node --format=cjs --minify --define 'RELEASE_ASSET="mediafiredl_linux-legacy"' --outfile dist/cli.cjs
           echo '{"main":"dist/cli.cjs","output":"dist/sea.blob","disableExperimentalSEAWarning":true}' > dist/sea-config.json
           node --experimental-sea-config dist/sea-config.json
           cp "$(node -p process.execPath)" bin/mediafiredl_linux-legacy
@@ -109,6 +109,17 @@ jobs:
         shell: bash
         run: ./bin/mediafiredl_macos-arm64 --version
 
+      # Temporary: these platforms can only be tested here. Remove it after publishing 0.7.0
+      - name: Check that the binary upgrades itself
+        shell: bash
+        run: |
+          bun pm pkg set version=0.0.1
+          bun run compile --target=bun-darwin-arm64 --outfile ./bin/upgrade/mediafiredl_macos-arm64
+          git checkout package.json
+          ./bin/upgrade/mediafiredl_macos-arm64 upgrade
+          version="$(./bin/upgrade/mediafiredl_macos-arm64 --version)"
+          test "$version" != "0.0.1"
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -141,6 +152,17 @@ jobs:
       - name: Check that the binary runs
         shell: bash
         run: ./bin/mediafiredl_macos-intel --version
+
+      # Temporary: these platforms can only be tested here. Remove it after publishing 0.7.0
+      - name: Check that the binary upgrades itself
+        shell: bash
+        run: |
+          bun pm pkg set version=0.0.1
+          bun run compile --target=bun-darwin-x64 --outfile ./bin/upgrade/mediafiredl_macos-intel
+          git checkout package.json
+          ./bin/upgrade/mediafiredl_macos-intel upgrade
+          version="$(./bin/upgrade/mediafiredl_macos-intel --version)"
+          test "$version" != "0.0.1"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -201,6 +223,17 @@ jobs:
       - name: Check that the binary runs
         shell: bash
         run: ./bin/mediafiredl_win-arm64.exe --version
+
+      # Temporary: these platforms can only be tested here. Remove it after publishing 0.7.0
+      - name: Check that the binary upgrades itself
+        shell: bash
+        run: |
+          bun pm pkg set version=0.0.1
+          bun run compile --target=bun-windows-arm64 --outfile ./bin/upgrade/mediafiredl_win-arm64.exe
+          git checkout package.json
+          ./bin/upgrade/mediafiredl_win-arm64.exe upgrade
+          version="$(./bin/upgrade/mediafiredl_win-arm64.exe --version)"
+          test "$version" != "0.0.1"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

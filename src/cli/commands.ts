@@ -1,9 +1,15 @@
+import process from 'node:process';
+
 import { Command } from 'commander';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { download } from '@features/download/index.ts';
+import { removeOldBinary, upgrade } from '@features/upgrade/index.ts';
+
 import packageJson from '../../package.json' with { type: 'json' };
-import { action } from './action.ts';
+
+removeOldBinary(process.execPath);
 
 const program = new Command();
 
@@ -22,7 +28,9 @@ program
 	.option('-B, --buffer-size <number>', i18n.__('arguments.bufferSize'), '64')
 	.option('--no-verify', i18n.__('arguments.noVerify'))
 	.option('--beautify', i18n.__('arguments.beautify'), false)
-	.action(action);
+	.action(download);
+
+program.command('upgrade').description(i18n.__('upgrade.description')).action(upgrade);
 
 program.addHelpText(
 	'after',

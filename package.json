@@ -26,6 +26,7 @@
     "url": "https://github.com/dapize/mediafiredl/issues"
   },
   "dependencies": {
+    "@clack/prompts": "^1.9.0",
     "@inquirer/core": "^14.0.2",
     "@inquirer/prompts": "^10.0.2",
     "chalk": "^6.0.1",

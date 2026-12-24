@@ -51,7 +51,14 @@
 		"sizeMismatch": "{{{fileName}}} no se guardó completo en el disco",
 		"emptyResponse": "Respuesta vacía para",
 		"gettingFolderKey": "Error al obtener la clave de la carpeta",
-		"invalidBufferSize": "Número de tamaño de búfer no válido: {{{value}}}"
+		"invalidBufferSize": "Número de tamaño de búfer no válido: {{{value}}}",
+		"notOfficialBinary": "Solo se pueden actualizar los binarios oficiales de mediafiredl",
+		"githubConnection": "No se pudo conectar con GitHub",
+		"githubStatus": "GitHub respondió con un error: {{{status}}}",
+		"githubRateLimit": "Tu conexión alcanzó el límite de peticiones por hora de GitHub",
+		"noWritePermission": "Sin permiso para escribir en {{{folder}}}",
+		"interruptedUpgrade": "La descarga se interrumpió ({{{reason}}})",
+		"corruptedUpgrade": "La descarga llegó dañada: su SHA256 no coincide con el de GitHub"
 	},
 	"warnings": {
 		"titleWarnings": "Advertencias de configuración de encabezados",
@@ -72,6 +79,30 @@
 	"integrityVerified": {
 		"one": "Integridad verificada: {{{verified}}} de %s archivo",
 		"other": "Integridad verificada: {{{verified}}} de %s archivos"
+	},
+	"upgrade": {
+		"description": "Actualiza mediafiredl a la última versión",
+		"title": "Actualizar mediafiredl",
+		"searching": "Buscando la última versión",
+		"newVersion": "Nueva versión: {{{current}}} → {{{latest}}}",
+		"upToDate": "Ya tienes la última versión: {{{version}}}",
+		"nothingToDo": "Nada que actualizar",
+		"downloading": "Descargando",
+		"downloaded": "Descargado",
+		"verified": "Integridad verificada",
+		"replaced": "Binario reemplazado",
+		"done": "¡Listo!",
+		"ready": "Ya tienes mediafiredl {{{version}}}",
+		"releaseNotes": "Novedades",
+		"cancelled": "Cancelado",
+		"notUpgraded": "No se actualizó. Sigues en la {{{version}}}"
+	},
+	"hints": {
+		"downloadIt": "Descárgalo desde:",
+		"tryAgain": "Prueba de nuevo:",
+		"tryAgainAt": "Prueba de nuevo a las {{{time}}}",
+		"tryWith": "Prueba con:",
+		"useAdmin": "Prueba desde una terminal abierta como administrador"
 	},
 	"answers": {
 		"yes": "Sí",

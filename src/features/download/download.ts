@@ -12,7 +12,7 @@ import { readLinksFromFile } from '@helpers/readLinksFromFile/index.ts';
 
 import { checkAndCreateFolder } from '@utils/checkAndCreateFolder/index.ts';
 
-export const action = async (
+export const download = async (
 	args: string[],
 	options: {
 		output: string;

@@ -28,10 +28,20 @@ chmod +x ./mediafiredl
 
 On older x64 processors without SSE4.2, `mediafiredl_linux` fails with `Illegal instruction`. In that case, download `mediafiredl_linux-legacy` instead.
 
+### Upgrade
+
+```bash
+mediafiredl upgrade
+```
+
+It downloads the latest version, checks its SHA256 and replaces the binary. If something fails, you keep the version that you already had.
+
+> This command exists since version 0.7.0. If you have an older one, download the new one by hand one last time.
+
 ## ✨ Usage
 
 ```
-Usage: mediafiredl [options] [links...]
+Usage: mediafiredl [options] [command] [links...]
 
 Download files and folders from Mediafire
 
@@ -51,6 +61,9 @@ Optiones:
   --no-verify                   Do not check the integrity of the downloaded files
   --beautify                    Returns beautified data to display for the 'inspect' option. (default: false)
   -h, --help                    Show help
+
+Commands:
+  upgrade                       Upgrade mediafiredl to the latest version
 ```
 
 **And voila!** That's all you need to use the **mediafiredl**.

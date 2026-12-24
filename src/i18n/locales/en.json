@@ -51,7 +51,14 @@
 		"sizeMismatch": "{{{fileName}}} was not completely saved to disk",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
-		"invalidBufferSize": "Invalid buffer size number: {{{value}}}"
+		"invalidBufferSize": "Invalid buffer size number: {{{value}}}",
+		"notOfficialBinary": "Only the official mediafiredl binaries can be upgraded",
+		"githubConnection": "Could not connect to GitHub",
+		"githubStatus": "GitHub responded with an error: {{{status}}}",
+		"githubRateLimit": "Your connection reached the hourly request limit of GitHub",
+		"noWritePermission": "No permission to write in {{{folder}}}",
+		"interruptedUpgrade": "The download was interrupted ({{{reason}}})",
+		"corruptedUpgrade": "The download is corrupted: its SHA256 does not match the one on GitHub"
 	},
 	"warnings": {
 		"titleWarnings": "Headers Configuration Warnings",
@@ -72,6 +79,30 @@
 	"integrityVerified": {
 		"one": "Integrity verified: {{{verified}}} of %s file",
 		"other": "Integrity verified: {{{verified}}} of %s files"
+	},
+	"upgrade": {
+		"description": "Upgrade mediafiredl to the latest version",
+		"title": "Upgrade mediafiredl",
+		"searching": "Looking for the latest version",
+		"newVersion": "New version: {{{current}}} → {{{latest}}}",
+		"upToDate": "You already have the latest version: {{{version}}}",
+		"nothingToDo": "Nothing to upgrade",
+		"downloading": "Downloading",
+		"downloaded": "Downloaded",
+		"verified": "Integrity verified",
+		"replaced": "Binary replaced",
+		"done": "Done!",
+		"ready": "You now have mediafiredl {{{version}}}",
+		"releaseNotes": "Release notes",
+		"cancelled": "Cancelled",
+		"notUpgraded": "Not upgraded. You still have {{{version}}}"
+	},
+	"hints": {
+		"downloadIt": "Download it from:",
+		"tryAgain": "Try again:",
+		"tryAgainAt": "Try again at {{{time}}}",
+		"tryWith": "Try with:",
+		"useAdmin": "Try from a terminal opened as administrator"
 	},
 	"answers": {
 		"yes": "Yes",

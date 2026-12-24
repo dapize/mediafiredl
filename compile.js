@@ -1,3 +1,4 @@
+import path from "node:path";
 import process from "node:process";
 
 import { $ } from "bun";
@@ -10,4 +11,7 @@ const isWindows = target ? target.includes("windows") : process.platform === "wi
 // Bun only accepts the icon when compiling for Windows
 const icon = isWindows ? ["--windows-icon=./assets/icon.ico"] : [];
 
-await $`bun build --compile --aot --trim --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig ${icon} ./src/cli/commands.ts ${args}`;
+// The name of the binary in the releases, for the "upgrade" command
+const releaseAsset = JSON.stringify(path.basename(args[args.indexOf("--outfile") + 1]));
+
+await $`bun build --compile --aot --trim --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define RELEASE_ASSET=${releaseAsset} ${icon} ./src/cli/commands.ts ${args}`;
