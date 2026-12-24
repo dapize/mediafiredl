@@ -46,7 +46,7 @@ Uso: mediafiredl [opciones] [comando] [links...]
 Descarga archivos y carpetas de Mediafire
 
 Argumentos:
-  links                         Enlaces de archivos o carpetas de Mediafire
+  links                         Enlaces de archivos o carpetas de Mediafire, o archivos .mfdl para continuar su descarga
 
 Optiones:
   -V, --version                 Muestra el número de versión
@@ -67,6 +67,32 @@ Comandos:
 ```
 
 **¡Y listo!** Eso es todo lo que necesitas para usar **mediafiredl**.
+
+## ⏯️ Reanudar descargas
+
+Mientras se descarga, el archivo se llama `archivo.rar.mfdl`, y toma su nombre real al terminar. Si algo la interrumpe, tienes dos formas de continuar:
+
+```bash
+## Repite la misma orden: sirve para enlaces, carpetas y listas
+mediafiredl -i lista_enlaces.txt
+
+## O usa el archivo .mfdl, aunque lo hayas copiado a otra PC
+mediafiredl archivo.rar.mfdl
+```
+
+Al repetir una orden, **mediafiredl** mira lo que ya hay en la carpeta de destino:
+
+| En la carpeta está...                  | Qué hace                                                        |
+| -------------------------------------- | --------------------------------------------------------------- |
+| El archivo completo                    | Lo salta: `✔ Ya descargado`                                     |
+| Su `.mfdl`                             | Continúa la descarga: `↻ Reanudando`                            |
+| Otro archivo distinto con ese nombre   | No lo toca, y guarda el nuevo como `archivo (1).rar`            |
+
+- Si se corta la conexión, lo reintenta hasta 5 veces seguidas sin perder lo descargado.
+- Si el archivo cambió en MediaFire, empieza de cero: `↻ Nueva versión`.
+- Si un archivo no cabe en el disco, no lo empieza, te dice cuánto espacio falta y sigue con los demás.
+
+> El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca los encabezados de `--headers-file`.
 
 ## 🛡️ Comprobación de integridad
 

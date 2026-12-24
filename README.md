@@ -46,7 +46,7 @@ Usage: mediafiredl [options] [command] [links...]
 Download files and folders from Mediafire
 
 Argumentos:
-  links                         Links Links to Mediafire files or folders
+  links                         Links to Mediafire files or folders, or .mfdl files to continue their download
 
 Optiones:
   -V, --version                 Display version number
@@ -67,6 +67,32 @@ Commands:
 ```
 
 **And voila!** That's all you need to use the **mediafiredl**.
+
+## ⏯️ Resume downloads
+
+While it is being downloaded, the file is called `file.rar.mfdl`, and it takes its real name when it finishes. If something interrupts it, there are two ways to continue:
+
+```bash
+## Run the same command again: it works with links, folders and lists
+mediafiredl -i links_list.txt
+
+## Or use the .mfdl file, even if you copied it to another PC
+mediafiredl file.rar.mfdl
+```
+
+When a command is repeated, **mediafiredl** looks at what is already in the output folder:
+
+| In the folder there is...              | What it does                                                    |
+| -------------------------------------- | --------------------------------------------------------------- |
+| The complete file                      | Skips it: `✔ Already downloaded`                                |
+| Its `.mfdl`                            | Continues the download: `↻ Resuming`                            |
+| A different file with that name        | Leaves it alone, and saves the new one as `file (1).rar`        |
+
+- If the connection is lost, it tries again up to 5 times in a row without losing what was downloaded.
+- If the file changed on MediaFire, it starts over: `↻ New version`.
+- If a file does not fit in the disk, it is not started, you are told how much space is missing and the others continue.
+
+> The `.mfdl` file has the MediaFire link and the direct link, but never the headers of `--headers-file`.
 
 ## 🛡️ Integrity check
 
