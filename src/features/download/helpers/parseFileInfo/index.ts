@@ -1,2 +1,2 @@
-export { parseFileInfo } from './parseFileInfo.ts';
-export type { IApiFile, IFileHash, IFileInfo } from './parseFileInfo.types.ts';
+export { parseFileInfo } from './parseFileInfo';
+export type { IApiFile, IFileHash, IFileInfo } from './parseFileInfo.types';

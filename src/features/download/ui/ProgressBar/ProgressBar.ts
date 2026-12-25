@@ -3,12 +3,12 @@ import { stripVTControlCharacters } from 'node:util';
 import chalk from 'chalk';
 import { MultiBar, type Options, type Params, Presets } from 'cli-progress';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { convertMsToTime } from '../../utils/convertMsToTime';
 import { formatBytes } from '../../utils/formatBytes';
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
-import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types.ts';
+import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types';
 
 export class ProgressBar {
 	private static readonly activeStatuses: FileStatus[] = ['checking', 'resuming', 'reconnecting', 'changed', 'retrying'];

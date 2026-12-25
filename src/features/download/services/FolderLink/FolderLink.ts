@@ -1,8 +1,8 @@
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { parseFileInfo } from '../../helpers/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
-import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
+import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types';
 
 export class FolderLink {
 	private apiBaseUrl: string;

@@ -1,1 +1,1 @@
-export { withStallTimeout } from './withStallTimeout.ts';
+export { withStallTimeout } from './withStallTimeout';

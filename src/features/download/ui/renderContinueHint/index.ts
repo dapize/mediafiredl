@@ -1,1 +1,1 @@
-export { renderContinueHint } from './renderContinueHint.ts';
+export { renderContinueHint } from './renderContinueHint';

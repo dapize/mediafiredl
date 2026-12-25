@@ -1,1 +1,1 @@
-export { getQuickKey } from './getQuickKey.ts';
+export { getQuickKey } from './getQuickKey';

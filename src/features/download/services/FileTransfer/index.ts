@@ -1,2 +1,2 @@
-export { CorruptedFileError } from './CorruptedFileError.ts';
-export { FileTransfer } from './FileTransfer.ts';
+export { CorruptedFileError } from './CorruptedFileError';
+export { FileTransfer } from './FileTransfer';

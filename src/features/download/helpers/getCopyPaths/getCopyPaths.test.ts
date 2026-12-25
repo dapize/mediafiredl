@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { getCopyPaths } from './getCopyPaths.ts';
+import { getCopyPaths } from './getCopyPaths';
 
 describe('getCopyPaths Utility Function', () => {
 	let folder: string;

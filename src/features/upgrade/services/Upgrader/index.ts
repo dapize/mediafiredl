@@ -1,3 +1,3 @@
-export { UpgradeError } from './UpgradeError.ts';
-export { Upgrader } from './Upgrader.ts';
-export type { IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types.ts';
+export { UpgradeError } from './UpgradeError';
+export { Upgrader } from './Upgrader';
+export type { IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types';

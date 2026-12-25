@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { formatBytes } from '../../utils/formatBytes';
-import type { IReservation } from './DiskSpace.types.ts';
+import type { IReservation } from './DiskSpace.types';
 
 // Counts as used the space that the downloads in progress still need
 export class DiskSpace {

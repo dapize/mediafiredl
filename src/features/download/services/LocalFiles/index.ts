@@ -1,2 +1,2 @@
-export { LocalFiles } from './LocalFiles.ts';
-export type { ILocalFile } from './LocalFiles.types.ts';
+export { LocalFiles } from './LocalFiles';
+export type { ILocalFile } from './LocalFiles.types';

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import chalk from 'chalk';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { getLinkId } from '../../helpers/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../helpers/headers';
@@ -21,7 +21,7 @@ import { CorruptedFileError, FileTransfer } from '../FileTransfer';
 import { FolderLink } from '../FolderLink';
 import { type ILocalFile, LocalFiles } from '../LocalFiles';
 import { PartialFile } from '../PartialFile';
-import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types.ts';
+import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types';
 
 export class Downloader extends Events {
 	private concurrencyLimit: number;

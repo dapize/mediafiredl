@@ -5,11 +5,11 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { PartialFile } from '../PartialFile';
-import { Downloader } from './Downloader.ts';
-import type { IDownloaderConfig, IDownloaderResult } from './Downloader.types.ts';
+import { Downloader } from './Downloader';
+import type { IDownloaderConfig, IDownloaderResult } from './Downloader.types';
 
 const CHUNKS = 4;
 const CHUNK_SIZE = 5000;

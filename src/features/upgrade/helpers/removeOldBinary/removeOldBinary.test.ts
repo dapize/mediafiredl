@@ -5,7 +5,7 @@ import process from 'node:process';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { removeOldBinary } from './removeOldBinary.ts';
+import { removeOldBinary } from './removeOldBinary';
 
 describe('removeOldBinary Utility Function', () => {
 	let folder: string;

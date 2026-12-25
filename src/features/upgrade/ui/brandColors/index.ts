@@ -1,1 +1,1 @@
-export { brandBlue, brandOrange } from './brandColors.ts';
+export { brandBlue, brandOrange } from './brandColors';

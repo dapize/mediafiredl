@@ -2,7 +2,7 @@ import fs from 'node:fs';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { checkAndCreateFolder } from './checkAndCreateFolder.ts';
+import { checkAndCreateFolder } from './checkAndCreateFolder';
 
 vi.mock('fs');
 

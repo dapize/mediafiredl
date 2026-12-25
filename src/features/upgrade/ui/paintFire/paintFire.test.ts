@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import chalk from 'chalk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { paintFire } from './paintFire.ts';
+import { paintFire } from './paintFire';
 
 describe('paintFire Utility Function', () => {
 	const { level } = chalk;

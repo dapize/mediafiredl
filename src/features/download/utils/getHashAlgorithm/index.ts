@@ -1,2 +1,2 @@
-export { getHashAlgorithm } from './getHashAlgorithm.ts';
-export type { HashAlgorithm } from './getHashAlgorithm.types.ts';
+export { getHashAlgorithm } from './getHashAlgorithm';
+export type { HashAlgorithm } from './getHashAlgorithm.types';

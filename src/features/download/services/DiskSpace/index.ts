@@ -1,1 +1,1 @@
-export { DiskSpace } from './DiskSpace.ts';
+export { DiskSpace } from './DiskSpace';

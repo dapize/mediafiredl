@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { getQuickKey } from '../../helpers/getQuickKey';
 import type { IHeaders } from '../../helpers/headers';
@@ -13,10 +13,10 @@ import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
-import { CorruptedFileError } from './CorruptedFileError.ts';
-import type { IFileTransferConfig } from './FileTransfer.types.ts';
-import { OutdatedFileError } from './OutdatedFileError.ts';
-import { RetryableError } from './RetryableError.ts';
+import { CorruptedFileError } from './CorruptedFileError';
+import type { IFileTransferConfig } from './FileTransfer.types';
+import { OutdatedFileError } from './OutdatedFileError';
+import { RetryableError } from './RetryableError';
 
 // Downloads one file, continuing its partial file if there is one
 export class FileTransfer {

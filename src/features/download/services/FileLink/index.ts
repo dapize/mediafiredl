@@ -1,2 +1,2 @@
-export { FileLink } from './FileLink.ts';
-export type { IFileMetadata, ILinkDetails } from './FileLink.types.ts';
+export { FileLink } from './FileLink';
+export type { IFileMetadata, ILinkDetails } from './FileLink.types';

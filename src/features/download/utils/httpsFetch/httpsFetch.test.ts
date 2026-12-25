@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { httpsFetch } from './httpsFetch.ts';
+import { httpsFetch } from './httpsFetch';
 
 describe('httpsFetch Utility Function', () => {
 	let server: Server;

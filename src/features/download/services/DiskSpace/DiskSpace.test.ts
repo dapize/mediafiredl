@@ -2,9 +2,9 @@ import fs from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { DiskSpace } from './DiskSpace.ts';
+import { DiskSpace } from './DiskSpace';
 
 describe('DiskSpace', () => {
 	const folder = '.';

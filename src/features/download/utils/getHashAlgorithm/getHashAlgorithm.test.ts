@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getHashAlgorithm } from './getHashAlgorithm.ts';
+import { getHashAlgorithm } from './getHashAlgorithm';
 
 describe('getHashAlgorithm Utility Function', () => {
 	it('Should recognize the algorithm When the hash has a known length', () => {

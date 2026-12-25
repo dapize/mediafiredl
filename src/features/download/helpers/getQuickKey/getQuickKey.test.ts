@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getQuickKey } from './getQuickKey.ts';
+import { getQuickKey } from './getQuickKey';
 
 describe('getQuickKey Utility Function', () => {
 	it.each([

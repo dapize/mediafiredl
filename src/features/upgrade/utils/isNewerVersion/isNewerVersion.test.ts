@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isNewerVersion } from './isNewerVersion.ts';
+import { isNewerVersion } from './isNewerVersion';
 
 describe('isNewerVersion Utility Function', () => {
 	it.each([

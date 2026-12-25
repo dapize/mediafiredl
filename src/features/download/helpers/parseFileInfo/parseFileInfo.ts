@@ -1,7 +1,7 @@
 import { getHashAlgorithm } from '../../utils/getHashAlgorithm';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import { smartDecode } from '../../utils/smartDecode';
-import type { IApiFile, IFileInfo } from './parseFileInfo.types.ts';
+import type { IApiFile, IFileInfo } from './parseFileInfo.types';
 
 export const parseFileInfo = ({ filename, size, hash = '' }: IApiFile): IFileInfo | null => {
 	if (!filename || !size) return null;

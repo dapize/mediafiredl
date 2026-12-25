@@ -1,1 +1,1 @@
-export { getRandomUserAgent } from './getRandomUserAgent.ts';
+export { getRandomUserAgent } from './getRandomUserAgent';

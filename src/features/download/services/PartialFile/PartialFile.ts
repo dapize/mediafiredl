@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { headerSize, type IPartialMetadata, parseHeader, partialExtension, serializeHeader } from '../../helpers/partialFormat';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';

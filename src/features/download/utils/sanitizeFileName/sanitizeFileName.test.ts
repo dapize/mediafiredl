@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sanitizeFileName } from './sanitizeFileName.ts';
+import { sanitizeFileName } from './sanitizeFileName';
 
 describe('sanitizeFileName Utility Function', () => {
 	it.each([

@@ -5,7 +5,7 @@ import process from 'node:process';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { replaceBinary } from './replaceBinary.ts';
+import { replaceBinary } from './replaceBinary';
 
 describe('replaceBinary Utility Function', () => {
 	let folder: string;

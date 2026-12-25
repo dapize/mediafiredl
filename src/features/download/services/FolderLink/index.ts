@@ -1,2 +1,2 @@
-export { FolderLink } from './FolderLink.ts';
-export type { IFolderItem, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
+export { FolderLink } from './FolderLink';
+export type { IFolderItem, IMediaFireFile, IMediaFireFolder } from './FolderLink.types';

@@ -1,1 +1,1 @@
-export { isCloudflareChallenge } from './isCloudflareChallenge.ts';
+export { isCloudflareChallenge } from './isCloudflareChallenge';

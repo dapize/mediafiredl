@@ -1,1 +1,1 @@
-export { decodeHtml } from './decodeHtml.ts';
+export { decodeHtml } from './decodeHtml';

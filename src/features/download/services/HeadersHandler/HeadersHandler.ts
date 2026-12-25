@@ -6,7 +6,7 @@ import { ExitPromptError } from '@inquirer/core';
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { downloadHeaders, type IHeaders } from '../../helpers/headers';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { smartDecode } from './smartDecode.ts';
+import { smartDecode } from './smartDecode';
 
 describe('SmartDecode util', () => {
 	it('Should return the content equal was passed When is not a string', () => {

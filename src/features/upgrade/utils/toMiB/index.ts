@@ -1,1 +1,1 @@
-export { toMiB } from './toMiB.ts';
+export { toMiB } from './toMiB';

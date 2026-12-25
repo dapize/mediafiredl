@@ -3,10 +3,10 @@ import { stripVTControlCharacters } from 'node:util';
 import type { Params } from 'cli-progress';
 import { describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { ProgressBar } from './ProgressBar.ts';
-import type { FileStatus } from './ProgressBar.types.ts';
+import { ProgressBar } from './ProgressBar';
+import type { FileStatus } from './ProgressBar.types';
 
 vi.mock('chalk', async () => {
 	const actual = await vi.importActual<typeof import('chalk')>('chalk');

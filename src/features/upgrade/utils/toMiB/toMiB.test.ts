@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toMiB } from './toMiB.ts';
+import { toMiB } from './toMiB';
 
 describe('toMiB Utility Function', () => {
 	it.each([

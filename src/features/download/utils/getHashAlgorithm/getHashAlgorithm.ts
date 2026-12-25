@@ -1,4 +1,4 @@
-import type { HashAlgorithm } from './getHashAlgorithm.types.ts';
+import type { HashAlgorithm } from './getHashAlgorithm.types';
 
 // Each algorithm has its own length
 export const getHashAlgorithm = (hash: string): HashAlgorithm | null => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isPartialPath } from './isPartialPath.ts';
+import { isPartialPath } from './isPartialPath';
 
 describe('isPartialPath Utility Function', () => {
 	it.each(['pack.rar.mfdl', 'C:\\My folder\\pack.rar.MFDL', '/home/user/folder/pack.rar.mfdl'])(

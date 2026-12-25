@@ -1,1 +1,1 @@
-export { renderUpgradeProgress } from './renderUpgradeProgress.ts';
+export { renderUpgradeProgress } from './renderUpgradeProgress';

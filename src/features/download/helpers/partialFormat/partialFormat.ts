@@ -1,4 +1,4 @@
-import type { IPartialMetadata } from './partialFormat.types.ts';
+import type { IPartialMetadata } from './partialFormat.types';
 
 export const partialExtension = '.mfdl';
 

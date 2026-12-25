@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 const { existsSyncMock, readFileSyncMock } = vi.hoisted(() => {
 	return {
@@ -22,7 +22,7 @@ vi.mock('fs', () => ({
 	readFileSync: readFileSyncMock,
 }));
 
-import { readLinksFromFile } from './readLinksFromFile.ts';
+import { readLinksFromFile } from './readLinksFromFile';
 
 describe('readLinksFromFile', () => {
 	it('Should response with throw new Error When the file dont exists', () => {

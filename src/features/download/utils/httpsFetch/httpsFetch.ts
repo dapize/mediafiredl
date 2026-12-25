@@ -2,7 +2,7 @@ import http, { type IncomingMessage } from 'node:http';
 import https, { type RequestOptions } from 'node:https';
 import { buffer } from 'node:stream/consumers';
 
-import type { IHttpsFetchOptions } from './httpsFetch.types.ts';
+import type { IHttpsFetchOptions } from './httpsFetch.types';
 
 const maxRedirects = 10;
 const defaultTimeout = 60_000;

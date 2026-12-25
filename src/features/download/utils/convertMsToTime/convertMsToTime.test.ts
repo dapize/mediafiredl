@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { convertMsToTime } from './convertMsToTime.ts';
+import { convertMsToTime } from './convertMsToTime';
 
 describe('formatBytes Utility Function', () => {
 	it('Should correctly format bytes When the value is correct', () => {

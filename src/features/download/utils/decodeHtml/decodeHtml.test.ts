@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeHtml } from './decodeHtml.ts';
+import { decodeHtml } from './decodeHtml';
 
 describe('decodeHtml Utility Function', () => {
 	it('Should decode the entities When the text has them', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isMediafireLink } from './isMediafireLink.ts';
+import { isMediafireLink } from './isMediafireLink';
 
 describe('isMediafireLink Utility Function', () => {
 	it.each([

@@ -8,15 +8,15 @@ import { Writable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import type { IFileHash } from '../../helpers/parseFileInfo';
 import { headerSize } from '../../helpers/partialFormat';
 import { ProgressBar } from '../../ui/ProgressBar';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
-import { FileTransfer } from './FileTransfer.ts';
-import type { IFileTransferConfig } from './FileTransfer.types.ts';
+import { FileTransfer } from './FileTransfer';
+import type { IFileTransferConfig } from './FileTransfer.types';
 
 const content = randomBytes(200_000);
 const link = 'https://www.mediafire.com/file/yk4df25tarcjvd7/pack.bin/file';

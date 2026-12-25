@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseFileInfo } from './parseFileInfo.ts';
+import { parseFileInfo } from './parseFileInfo';
 
 describe('parseFileInfo Utility Function', () => {
 	const md5 = '7215ee9c7d9dc229d2921a40e899ec5f';

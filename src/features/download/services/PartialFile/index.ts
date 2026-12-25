@@ -1,1 +1,1 @@
-export { PartialFile } from './PartialFile.ts';
+export { PartialFile } from './PartialFile';

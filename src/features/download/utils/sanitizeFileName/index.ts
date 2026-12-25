@@ -1,1 +1,1 @@
-export { sanitizeFileName } from './sanitizeFileName.ts';
+export { sanitizeFileName } from './sanitizeFileName';

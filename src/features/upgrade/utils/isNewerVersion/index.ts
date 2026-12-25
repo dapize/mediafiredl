@@ -1,1 +1,1 @@
-export { isNewerVersion } from './isNewerVersion.ts';
+export { isNewerVersion } from './isNewerVersion';

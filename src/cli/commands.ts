@@ -2,7 +2,7 @@ import process from 'node:process';
 
 import { Command } from 'commander';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { download } from '@features/download';
 import { removeOldBinary, upgrade } from '@features/upgrade';

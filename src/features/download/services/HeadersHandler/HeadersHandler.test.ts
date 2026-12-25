@@ -4,9 +4,9 @@ import process from 'node:process';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { HeadersHandler } from './HeadersHandler.ts';
+import { HeadersHandler } from './HeadersHandler';
 
 vi.mock('@inquirer/prompts', () => ({
 	select: vi.fn(),

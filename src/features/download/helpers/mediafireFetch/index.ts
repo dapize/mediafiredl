@@ -1,1 +1,1 @@
-export { mediafireFetch } from './mediafireFetch.ts';
+export { mediafireFetch } from './mediafireFetch';

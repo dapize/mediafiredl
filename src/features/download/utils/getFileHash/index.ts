@@ -1,1 +1,1 @@
-export { getFileHash } from './getFileHash.ts';
+export { getFileHash } from './getFileHash';

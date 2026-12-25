@@ -1,1 +1,1 @@
-export { getCopyPaths } from './getCopyPaths.ts';
+export { getCopyPaths } from './getCopyPaths';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { quotePath } from './quotePath.ts';
+import { quotePath } from './quotePath';
 
 describe('quotePath Utility Function', () => {
 	it.each([

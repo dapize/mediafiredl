@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { mediafireFetch } from '../../helpers/mediafireFetch';
-import { FileLink } from './FileLink.ts';
+import { FileLink } from './FileLink';
 
 globalThis.fetch = vi.fn() as Mock;
 

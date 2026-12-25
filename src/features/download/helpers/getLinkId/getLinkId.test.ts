@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getLinkId } from './getLinkId.ts';
+import { getLinkId } from './getLinkId';
 
 describe('getLinkId Utility Function', () => {
 	it('Should be the same When the links have different formats but the same file', () => {

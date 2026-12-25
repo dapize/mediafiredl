@@ -1,2 +1,2 @@
-export { Downloader } from './Downloader.ts';
-export type { IDownloaderConfig, IDownloaderResult, ILinkQueue } from './Downloader.types.ts';
+export { Downloader } from './Downloader';
+export type { IDownloaderConfig, IDownloaderResult, ILinkQueue } from './Downloader.types';

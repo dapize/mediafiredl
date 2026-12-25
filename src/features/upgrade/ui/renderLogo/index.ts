@@ -1,1 +1,1 @@
-export { renderLogo } from './renderLogo.ts';
+export { renderLogo } from './renderLogo';

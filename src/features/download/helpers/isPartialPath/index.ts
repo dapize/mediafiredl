@@ -1,1 +1,1 @@
-export { isPartialPath } from './isPartialPath.ts';
+export { isPartialPath } from './isPartialPath';

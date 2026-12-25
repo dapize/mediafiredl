@@ -1,1 +1,1 @@
-export { getUniquePath } from './getUniquePath.ts';
+export { getUniquePath } from './getUniquePath';

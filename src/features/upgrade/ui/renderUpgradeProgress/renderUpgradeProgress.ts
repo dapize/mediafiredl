@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { toMiB } from '../../utils/toMiB';
 import { paintFire } from '../paintFire';

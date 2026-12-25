@@ -1,1 +1,1 @@
-export { getLinkId } from './getLinkId.ts';
+export { getLinkId } from './getLinkId';

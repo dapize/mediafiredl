@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatBytes } from './formatBytes.ts';
+import { formatBytes } from './formatBytes';
 
 describe('formatBytes Utility Function', () => {
 	it('Should correctly format bytes When the value is less than 1 KiB', () => {

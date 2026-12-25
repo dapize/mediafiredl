@@ -3,7 +3,7 @@ import process from 'node:process';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { httpsFetch } from '../../utils/httpsFetch';
-import { mediafireFetch } from './mediafireFetch.ts';
+import { mediafireFetch } from './mediafireFetch';
 
 vi.mock('../../utils/httpsFetch', () => ({ httpsFetch: vi.fn() }));
 

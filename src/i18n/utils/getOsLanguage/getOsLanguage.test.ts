@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getOsLanguage } from './getOsLanguage.ts';
+import { getOsLanguage } from './getOsLanguage';
 
 describe('getOsLanguage', () => {
 	it('should return the correct language based on the resolved locale', () => {

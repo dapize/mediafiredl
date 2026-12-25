@@ -4,7 +4,7 @@ import process from 'node:process';
 import { ExitPromptError } from '@inquirer/core';
 import chalk from 'chalk';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { readLinksFromFile } from './helpers/readLinksFromFile';
 import { Downloader, type IDownloaderResult } from './services/Downloader';

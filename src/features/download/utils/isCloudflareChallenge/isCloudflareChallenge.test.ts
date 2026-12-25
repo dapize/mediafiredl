@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isCloudflareChallenge } from './isCloudflareChallenge.ts';
+import { isCloudflareChallenge } from './isCloudflareChallenge';
 
 describe('isCloudflareChallenge Utility Function', () => {
 	it.each([

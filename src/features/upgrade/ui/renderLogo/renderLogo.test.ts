@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
-import { renderLogo } from './renderLogo.ts';
+import { renderLogo } from './renderLogo';
 
 describe('renderLogo Helper', () => {
 	it('Should render three lines that fit in a narrow terminal', () => {

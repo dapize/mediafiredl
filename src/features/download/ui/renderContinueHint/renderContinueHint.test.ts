@@ -2,10 +2,10 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { quotePath } from '../../utils/quotePath';
-import { renderContinueHint } from './renderContinueHint.ts';
+import { renderContinueHint } from './renderContinueHint';
 
 describe('renderContinueHint', () => {
 	it('Should show one command with all the files When there are several', () => {

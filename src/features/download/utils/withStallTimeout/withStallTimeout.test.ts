@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withStallTimeout } from './withStallTimeout.ts';
+import { withStallTimeout } from './withStallTimeout';
 
 describe('withStallTimeout Utility Function', () => {
 	const createOperation = (controller: AbortController, delay: number) =>

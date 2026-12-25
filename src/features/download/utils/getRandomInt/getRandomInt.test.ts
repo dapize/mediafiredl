@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getRandomInt } from './getRandomInt.ts';
+import { getRandomInt } from './getRandomInt';
 
 describe('getRandomInt Utility Function', () => {
 	afterEach(() => {

@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { getUniquePath } from './getUniquePath.ts';
+import { getUniquePath } from './getUniquePath';
 
 describe('getUniquePath Utility Function', () => {
 	const file = (name: string) => path.resolve('downloads', name);

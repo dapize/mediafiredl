@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRandomUserAgent } from './getRandomUserAgent.ts';
+import { getRandomUserAgent } from './getRandomUserAgent';
 
 describe('getRandomUserAgent Utility Function', () => {
 	const userAgents = Array.from({ length: 200 }, getRandomUserAgent);

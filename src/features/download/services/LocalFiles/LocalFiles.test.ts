@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IFileHash, IFileInfo } from '../../helpers/parseFileInfo';
 import { PartialFile } from '../PartialFile';
-import { LocalFiles } from './LocalFiles.ts';
+import { LocalFiles } from './LocalFiles';
 
 describe('LocalFiles', () => {
 	const link = 'http://www.mediafire.com/?yk4df25tarcjvd7';

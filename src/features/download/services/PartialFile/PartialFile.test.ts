@@ -5,10 +5,10 @@ import { finished } from 'node:stream/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { headerSize, type IPartialMetadata } from '../../helpers/partialFormat';
-import { PartialFile } from './PartialFile.ts';
+import { PartialFile } from './PartialFile';
 
 describe('PartialFile', () => {
 	const content = Buffer.alloc(10_000, 'mediafire');

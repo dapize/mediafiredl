@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { headerSize, parseHeader, serializeHeader } from './partialFormat.ts';
-import type { IPartialMetadata } from './partialFormat.types.ts';
+import { headerSize, parseHeader, serializeHeader } from './partialFormat';
+import type { IPartialMetadata } from './partialFormat.types';
 
 const metadata: IPartialMetadata = {
 	link: 'https://www.mediafire.com/file/yk4df25tarcjvd7/pack.png/file',

@@ -1,1 +1,1 @@
-export { getReleaseAssetName } from './getReleaseAssetName.ts';
+export { getReleaseAssetName } from './getReleaseAssetName';

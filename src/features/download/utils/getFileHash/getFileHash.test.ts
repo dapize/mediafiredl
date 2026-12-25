@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { getFileHash } from './getFileHash.ts';
+import { getFileHash } from './getFileHash';
 
 describe('getFileHash Utility Function', () => {
 	let folder: string;

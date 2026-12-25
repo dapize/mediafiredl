@@ -1,1 +1,1 @@
-export { removeOldBinary } from './removeOldBinary.ts';
+export { removeOldBinary } from './removeOldBinary';

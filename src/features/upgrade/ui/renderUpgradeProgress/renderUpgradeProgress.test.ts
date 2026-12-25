@@ -2,9 +2,9 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { renderUpgradeProgress } from './renderUpgradeProgress.ts';
+import { renderUpgradeProgress } from './renderUpgradeProgress';
 
 describe('renderUpgradeProgress Helper', () => {
 	const MiB = 1024 * 1024;

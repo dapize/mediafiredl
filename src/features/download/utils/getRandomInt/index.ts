@@ -1,1 +1,1 @@
-export { getRandomInt } from './getRandomInt.ts';
+export { getRandomInt } from './getRandomInt';

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getReleaseAssetName } from './getReleaseAssetName.ts';
+import { getReleaseAssetName } from './getReleaseAssetName';
 
 describe('getReleaseAssetName Utility Function', () => {
 	afterEach(() => {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { getQuickKey } from '../../helpers/getQuickKey';
 import { scrapingHeaders } from '../../helpers/headers';
@@ -12,7 +12,7 @@ import { getRandomUserAgent } from '../../utils/getRandomUserAgent';
 import { isCloudflareChallenge } from '../../utils/isCloudflareChallenge';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import { smartDecode } from '../../utils/smartDecode';
-import type { IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';
+import type { IFileInfoResponse, ILinkDetails } from './FileLink.types';
 
 export class FileLink {
 	private apiUrl: string;

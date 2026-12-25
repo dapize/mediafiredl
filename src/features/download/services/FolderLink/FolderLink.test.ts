@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { FolderLink } from './FolderLink.ts';
+import { FolderLink } from './FolderLink';
 
 const exampleLinks = [
 	'https://www.mediafire.com/folder/g7ngswqmdobu6/Pack+10',

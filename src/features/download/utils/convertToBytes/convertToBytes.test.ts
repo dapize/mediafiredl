@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { convertToBytes } from './convertToBytes.ts';
+import { convertToBytes } from './convertToBytes';
 
 describe('convertToBytes', () => {
 	it('Should return correct bytes When input is in bytes', () => {

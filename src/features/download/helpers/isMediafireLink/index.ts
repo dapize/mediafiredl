@@ -1,1 +1,1 @@
-export { isMediafireLink } from './isMediafireLink.ts';
+export { isMediafireLink } from './isMediafireLink';

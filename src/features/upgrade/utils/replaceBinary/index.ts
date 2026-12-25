@@ -1,1 +1,1 @@
-export { replaceBinary } from './replaceBinary.ts';
+export { replaceBinary } from './replaceBinary';

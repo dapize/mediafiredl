@@ -8,7 +8,7 @@ import { partialExtension } from '../../helpers/partialFormat';
 import { getFileHash } from '../../utils/getFileHash';
 import { getUniquePath } from '../../utils/getUniquePath';
 import { PartialFile } from '../PartialFile';
-import type { ILocalFile } from './LocalFiles.types.ts';
+import type { ILocalFile } from './LocalFiles.types';
 
 // Decides where each file is saved, according to what is already on disk. It never chooses the path of an existing file
 export class LocalFiles {

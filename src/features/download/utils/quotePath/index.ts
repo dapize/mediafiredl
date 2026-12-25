@@ -1,1 +1,1 @@
-export { quotePath } from './quotePath.ts';
+export { quotePath } from './quotePath';

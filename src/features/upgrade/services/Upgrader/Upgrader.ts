@@ -7,11 +7,11 @@ import { pipeline } from 'node:stream/promises';
 
 import chalk from 'chalk';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
 import { replaceBinary } from '../../utils/replaceBinary';
-import { UpgradeError } from './UpgradeError.ts';
-import type { IGithubRelease, IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types.ts';
+import { UpgradeError } from './UpgradeError';
+import type { IGithubRelease, IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types';
 
 export class Upgrader {
 	private static readonly latestReleaseApi = 'https://api.github.com/repos/dapize/mediafiredl/releases/latest';

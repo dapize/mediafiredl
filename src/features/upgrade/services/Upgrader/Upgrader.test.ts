@@ -7,10 +7,10 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
+import { i18n } from '@i18n/i18n';
 
-import { UpgradeError } from './UpgradeError.ts';
-import { Upgrader } from './Upgrader.ts';
+import { UpgradeError } from './UpgradeError';
+import { Upgrader } from './Upgrader';
 
 describe('Upgrader', () => {
 	const assetName = 'mediafiredl_linux';

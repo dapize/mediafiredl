@@ -1,1 +1,1 @@
-export { paintFire } from './paintFire.ts';
+export { paintFire } from './paintFire';
