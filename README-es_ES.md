@@ -52,6 +52,7 @@ Optiones:
   -V, --version                 Muestra el número de versión
   -o, --output <path>           Directorio de salida (predeterminado: directorio actual) (predeterminado: "./")
   -m, --max-downloads <number>  Descargas simultáneas máximas (predeterminado: "2")
+  -s, --max-speed <speed>       Velocidad máxima total, repartida entre todas las descargas (ej.: 500K, 2M)
   -i, --input-file <path>       Ruta a un archivo de texto que contiene enlaces de Mediafire
   -d, --details                 Habilitar salida detallada (modo detallado) (predeterminado: false)
   --inspect                     Obtiene información detallada sobre el enlace proporcionado sin descargar el archivo. (predeterminado: false)
@@ -93,6 +94,35 @@ Al repetir una orden, **mediafiredl** mira lo que ya hay en la carpeta de destin
 - Si un archivo no cabe en el disco, no lo empieza, te dice cuánto espacio falta y sigue con los demás.
 
 > El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca los encabezados de `--headers-file`.
+
+## 🐢 Limitar la velocidad
+
+`--max-speed 2M` limita el total, repartido entre todas las descargas. Para limitar un solo enlace, escribe su velocidad detrás, entre comillas: `mediafiredl "https://… 500K"`. En una carpeta, es la velocidad de toda la carpeta. Si usas las dos, se respetan ambas.
+
+En los dos casos, la velocidad se escribe igual:
+
+| Se escribe         | Significa                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `500K`, `2M`, `1G` | KiB, MiB o GiB por segundo                                                                |
+| `500k`, `2MB`      | Lo mismo que `500K` y `2M`: dan igual las minúsculas y la `B` final                       |
+| `1.5M`             | Admite decimales, con punto                                                               |
+| `200`              | Sin unidad son `K`: 200 KiB por segundo                                                   |
+| `0`                | Sin límite. En un enlace, que no tiene límite propio, aunque sigue contando para el total |
+
+Si la velocidad de un enlace está mal escrita, se salta solo ese enlace y aparece en las descargas fallidas. Si es la de `--max-speed`, no empieza ninguna descarga.
+
+> El límite no se guarda en el `.mfdl`: indícalo otra vez al reanudar.
+
+## 📄 Listas de enlaces
+
+En cada línea, un enlace o la ruta de un `.mfdl` y, si quieres, un espacio y su velocidad:
+
+```
+https://www.mediafire.com/file/aaa/video.mp4/file
+https://www.mediafire.com/file/bbb/juego.rar/file 500K
+```
+
+Lo que va detrás del enlace es siempre su velocidad. La lista se usa con `mediafiredl -i lista_enlaces.txt`.
 
 ## 🛡️ Comprobación de integridad
 

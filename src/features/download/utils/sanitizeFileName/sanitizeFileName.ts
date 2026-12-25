@@ -10,7 +10,7 @@ const truncate = (sanitized: string): string => {
 	const bytes = Buffer.from(name);
 	const availableLength = maxLength - Buffer.byteLength(ext);
 	if (bytes.length <= availableLength) return sanitized;
-	// "stream" leaves out the last character when it is cut
+	// Leaves out the last character when it is cut, through the "stream" option
 	return new TextDecoder().decode(bytes.subarray(0, availableLength), { stream: true }) + ext;
 };
 

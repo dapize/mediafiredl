@@ -184,6 +184,13 @@ describe('FileTransfer', () => {
 
 	describe('Maximum speed', () => {
 		it('Should not reconnect When the limit makes it wait longer than the timeout without data', async () => {
+			// Sends the file in two parts, as cutting the connection has no effect once everything is received
+			handlers = [
+				(response, data) => {
+					response.write(data.subarray(0, 150_000));
+					setTimeout(() => response.end(data.subarray(150_000)), 200);
+				},
+			];
 			const startTime = performance.now();
 			await createTransfer({ speedLimiter: new SpeedLimiter(400_000) }).run();
 			expectFinished();

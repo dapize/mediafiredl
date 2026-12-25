@@ -5,7 +5,7 @@ export const partialExtension = '.mfdl';
 // Size of the header, which replaces the first bytes of the real file until the end of the download
 export const headerSize = 4096;
 
-// The number is the version of the format
+// Identifies the format and its version
 const signature = 'MFDL 1\n';
 
 export const serializeHeader = (metadata: IPartialMetadata): Buffer => {

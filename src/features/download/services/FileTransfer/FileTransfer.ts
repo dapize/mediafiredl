@@ -13,7 +13,7 @@ import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
-import type { SpeedLimiter } from '../SpeedLimiter';
+import type { ILinkSpeed, SpeedLimiter } from '../SpeedLimiter';
 import { CorruptedFileError } from './CorruptedFileError';
 import type { IFileTransferConfig } from './FileTransfer.types';
 import { OutdatedFileError } from './OutdatedFileError';
@@ -31,6 +31,7 @@ export class FileTransfer {
 	private headers: IHeaders;
 	private bufferSize: number;
 	private speedLimiter: SpeedLimiter;
+	private linkSpeed?: ILinkSpeed;
 	private allowedBytes: number;
 	private retryDelay: number;
 	private stallTimeout: number;
@@ -47,6 +48,7 @@ export class FileTransfer {
 		this.headers = config.headers;
 		this.bufferSize = config.bufferSize;
 		this.speedLimiter = config.speedLimiter;
+		this.linkSpeed = config.linkSpeed;
 		this.allowedBytes = 0;
 		this.retryDelay = config.retryDelay ?? 1000;
 		this.stallTimeout = config.stallTimeout ?? 30_000;
@@ -145,7 +147,7 @@ export class FileTransfer {
 		const response = await this.request(this.received ? `bytes=${this.received}-` : null, controller);
 		// Clears only the resuming status: the one of a download that starts over shows its reason
 		if (this.received) this.progressBar.setStatus();
-		// The page only has the rounded size
+		// Exact size of the file, which is rounded on the page
 		if (!this.received) this.metadata.size = Number(response.headers.get('Content-Length')) || this.metadata.size;
 		const { url: directLink, size } = this.metadata;
 		this.partialFile.update({ directLink, size });
@@ -194,8 +196,8 @@ export class FileTransfer {
 	private async *limitSpeed(data: Uint8Array): AsyncGenerator<Uint8Array> {
 		let pending = data;
 		while (pending.length) {
-			// Adds the fraction of a byte left from the previous chunk
-			while (this.allowedBytes < 1) this.allowedBytes += await this.speedLimiter.take();
+			// Accumulates the shares, including the fraction of a byte left, until they allow at least one byte
+			while (this.allowedBytes < 1) this.allowedBytes += await this.speedLimiter.take(this.linkSpeed);
 			const chunk = pending.subarray(0, this.allowedBytes);
 			this.allowedBytes -= chunk.length;
 			pending = pending.subarray(chunk.length);

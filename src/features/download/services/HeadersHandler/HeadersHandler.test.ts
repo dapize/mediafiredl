@@ -123,7 +123,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(customPath);
 			} catch (e) {
-				// The mock of process.exit always throws an error
+				// Error thrown by the mock of process.exit
 			}
 
 			expect(console.log).toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(filePath);
 			} catch (_) {
-				// The mock of process.exit always throws an error
+				// Error thrown by the mock of process.exit
 			}
 
 			expect(console.log).toHaveBeenCalledWith(expect.stringContaining(i18n.__('messages.exportCancelled')));

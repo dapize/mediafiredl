@@ -7,7 +7,7 @@ export const replaceBinary = (binaryPath: string, newBinaryPath: string): void =
 		return;
 	}
 
-	// Windows does not allow overwriting a running binary, but it does allow renaming it
+	// Renames the running binary, as Windows does not allow overwriting it
 	const oldBinaryPath = `${binaryPath}.old`;
 	fs.renameSync(binaryPath, oldBinaryPath);
 	try {

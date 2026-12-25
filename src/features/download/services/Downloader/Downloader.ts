@@ -12,9 +12,11 @@ import { isMediafireLink } from '../../helpers/isMediafireLink';
 import { isPartialPath } from '../../helpers/isPartialPath';
 import type { IFileInfo } from '../../helpers/parseFileInfo';
 import { partialExtension } from '../../helpers/partialFormat';
+import { splitLinkSpeed } from '../../helpers/splitLinkSpeed';
 import { type ICustomSingleBar, ProgressBar } from '../../ui/ProgressBar';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import { formatBytes } from '../../utils/formatBytes';
+import { parseSpeed } from '../../utils/parseSpeed';
 import { DiskSpace } from '../DiskSpace';
 import { FileLink, type IFileMetadata } from '../FileLink';
 import { CorruptedFileError, FileTransfer } from '../FileTransfer';
@@ -78,19 +80,28 @@ export class Downloader extends Events {
 		this.currentHeaders = headers;
 	}
 
-	public addLinks(links: string[], output: string) {
-		for (const link of links) {
+	// Adds links and paths of partial files, each one with an optional speed after it
+	public addLinks(entries: string[], output: string) {
+		for (const entry of entries) {
+			const { link, speed } = splitLinkSpeed(entry);
+			const speedOptions = this.getSpeedOptions(speed);
 			const partialFile = isPartialPath(link) ? PartialFile.open(path.resolve(link)) : null;
 			if (partialFile && isMediafireLink(partialFile.metadata.link)) {
-				this.addItems([{ link: partialFile.metadata.link, partialFile }], path.dirname(partialFile.path));
+				this.addItems([{ link: partialFile.metadata.link, partialFile, ...speedOptions }], path.dirname(partialFile.path));
 			} else {
-				this.addItems([{ link }], output);
+				this.addItems([{ link, ...speedOptions }], output);
 			}
 		}
 	}
 
 	public getPartialPaths(): string[] {
 		return [...this.partialPaths].filter((partialPath) => fs.existsSync(partialPath));
+	}
+
+	private getSpeedOptions(speed: string): Pick<IQueueItem, 'linkSpeed' | 'invalidSpeed'> {
+		const maxSpeed = speed ? parseSpeed(speed) : 0;
+		if (maxSpeed === null) return { invalidSpeed: speed };
+		return maxSpeed ? { linkSpeed: { maxSpeed } } : {};
 	}
 
 	private addItems(items: IQueueItem[], output: string) {
@@ -130,13 +141,15 @@ export class Downloader extends Events {
 	}
 
 	private async processLink(item: ILinkQueue): Promise<void> {
-		// The valid ones are in the queue with their link
+		if (item.invalidSpeed) throw new Error(i18n.__('errors.invalidSpeed', { value: item.invalidSpeed }));
+		// Rejects the paths of invalid partial files, as the valid ones are in the queue with their link
 		if (isPartialPath(item.link)) throw new Error(i18n.__('errors.invalidPartial'));
 		if (item.link.includes('/folder/')) return await this.extractFolderLinks(item);
 		return await this.processFileLink(item);
 	}
 
-	private async processFileLink({ link, output, info, partialFile }: ILinkQueue): Promise<void> {
+	private async processFileLink(item: ILinkQueue): Promise<void> {
+		const { link, info, partialFile } = item;
 		if (this.inspect) {
 			const metadata = await this.getMetadata(link);
 			if (!metadata) this.invalidLinks.add(link);
@@ -152,7 +165,7 @@ export class Downloader extends Events {
 			return;
 		}
 		const { fileName, size, hash } = file;
-		await this.processFile({ link, output, partialFile }, { fileName, size, hash: this.verify ? hash : null }, metadata?.url);
+		await this.processFile(item, { fileName, size, hash: this.verify ? hash : null }, metadata?.url);
 	}
 
 	private async processFile(item: ILinkQueue, file: IFileInfo, pageUrl?: string): Promise<void> {
@@ -173,7 +186,7 @@ export class Downloader extends Events {
 			const savedUrl = localFile.partialFile?.metadata.directLink ?? '';
 			const url = isMediafireLink(savedUrl) ? savedUrl : (pageUrl ?? (await this.getMetadata(link, file))?.url);
 			if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
-			await this.downloadFile(link, { ...file, url }, localFile, progressBar);
+			await this.downloadFile(item, { ...file, url }, localFile, progressBar);
 		} catch (error) {
 			progressBar.setStatus(error instanceof CorruptedFileError ? 'corrupted' : 'failed');
 			throw error;
@@ -214,7 +227,12 @@ export class Downloader extends Events {
 		return { ...details, size: await fileLink.getExactSize(details), hash: null };
 	}
 
-	private async downloadFile(link: string, metadata: IFileMetadata, localFile: ILocalFile, progressBar: ICustomSingleBar): Promise<void> {
+	private async downloadFile(
+		{ link, linkSpeed }: ILinkQueue,
+		metadata: IFileMetadata,
+		localFile: ILocalFile,
+		progressBar: ICustomSingleBar,
+	): Promise<void> {
 		const { filePath, partialFile } = localFile;
 		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
 		const partialPath = partialFile?.path ?? `${filePath}${partialExtension}`;
@@ -231,6 +249,7 @@ export class Downloader extends Events {
 				headers: this.currentHeaders,
 				bufferSize: this.bufferSize,
 				speedLimiter: this.speedLimiter,
+				linkSpeed,
 				retryDelay: this.retryDelay,
 				stallTimeout: this.stallTimeout,
 				getMetadata: () => this.getMetadata(link),
@@ -258,12 +277,15 @@ export class Downloader extends Events {
 		return this.diskSpace.reserve(folder, () => size - (fs.statSync(partialPath, { throwIfNoEntry: false })?.size ?? 0));
 	}
 
-	private async extractFolderLinks({ link, output }: ILinkQueue): Promise<void> {
+	private async extractFolderLinks({ link, output, linkSpeed }: ILinkQueue): Promise<void> {
 		const folderLink = new FolderLink(link);
 		const items = await folderLink.getItems();
 		const folderName = folderLink.getFolderName();
 		const finalPath = path.resolve(output, folderName);
-		this.addItems(items, finalPath);
+		this.addItems(
+			items.map((item) => ({ ...item, linkSpeed })),
+			finalPath,
+		);
 	}
 
 	private checkToCompleted() {
@@ -284,7 +306,7 @@ export class Downloader extends Events {
 	public stopProgress() {
 		const { multiBar } = this.progressBar;
 		if (!multiBar.isActive) return;
-		// "stop" only draws the lines changed since the last update, and trims them counting their color codes as visible text
+		// Draws the final lines, as "stop" only draws the changed ones and trims them counting their color codes as visible text
 		multiBar.update();
 		multiBar.stop();
 	}

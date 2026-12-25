@@ -1,6 +1,7 @@
 import type { IFileMetadata } from '../FileLink';
 import type { IFolderItem } from '../FolderLink';
 import type { PartialFile } from '../PartialFile';
+import type { ILinkSpeed } from '../SpeedLimiter';
 
 export interface IDownloaderConfig {
 	concurrencyLimit: number;
@@ -26,6 +27,8 @@ export interface IDownloaderResult {
 
 export interface IQueueItem extends IFolderItem {
 	partialFile?: PartialFile;
+	linkSpeed?: ILinkSpeed;
+	invalidSpeed?: string;
 }
 
 export interface ILinkQueue extends IQueueItem {

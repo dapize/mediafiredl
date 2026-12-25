@@ -49,7 +49,7 @@ export class FileLink {
 			if (location.includes('/error.php')) {
 				return false;
 			}
-			// Links without "www" or in the old format redirect to the file page, not to the file itself
+			// Follows the redirects to the file page, from links without "www" or in the old format
 			const target = new URL(location, this.rawLink);
 			if (target.hostname === 'www.mediafire.com') {
 				this.rawLink = target.href;
@@ -124,7 +124,7 @@ export class FileLink {
 			throw new Error(`${i18n.__('errors.extractDetails')}: ${rawLink}`);
 		}
 
-		// fallback logic for new download page UI
+		// Retries the new design of the page, which can have "#" as the direct link
 		if (pureLink === '#') {
 			const retryNumber = retryCount + 1;
 			if (retryNumber >= 3) {

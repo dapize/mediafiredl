@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 import { i18n } from '@i18n/i18n';
 
 import { PartialFile } from '../PartialFile';
+import { SpeedLimiter } from '../SpeedLimiter';
 import { Downloader } from './Downloader';
 import type { IDownloaderConfig, IDownloaderResult } from './Downloader.types';
 
@@ -21,7 +22,6 @@ const MD5 = createHash('md5').update(CONTENT).digest('hex');
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Total time of a "slow" file: CHUNKS * 400 ms, more than 1 second
 const createBody = (name: string) =>
 	new ReadableStream({
 		async start(controller) {
@@ -385,6 +385,94 @@ describe('Downloader', () => {
 		});
 	});
 
+	describe('Speed of the links', () => {
+		const one = 'https://www.mediafire.com/file/one';
+		const two = 'https://www.mediafire.com/file/two';
+		const invalidSpeed = i18n.__('errors.invalidSpeed', { value: '2M/s' });
+		// Without waiting, to only check the speed of each download
+		const watchSpeeds = () => vi.spyOn(SpeedLimiter.prototype, 'take').mockResolvedValue(Number.POSITIVE_INFINITY);
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it('Should limit only its link When there are several', async () => {
+			const take = watchSpeeds();
+			const { downloadedFiles } = await download([`${one} 200K`, two, 'https://www.mediafire.com/file/three 0'], { concurrencyLimit: 1 });
+			expect(downloadedFiles).toBe(3);
+			expect(take.mock.calls).toEqual([[{ maxSpeed: 200 * 1024 }], [undefined], [undefined]]);
+		});
+
+		it('Should wait for its speed When there is no total', async () => {
+			const startTime = performance.now();
+			expect((await download([`${one} 40K`])).downloadedFiles).toBe(1);
+			// Half a second for the file, except for the first share
+			expect(performance.now() - startTime).toBeGreaterThan(300);
+		});
+
+		it('Should share the speed among all the files When the link is a folder', async () => {
+			const take = watchSpeeds();
+			const getFolder = (names: string[], folders: { folderkey: string; name: string }[]) => ({
+				files: names.map((name) => ({ links: { normal_download: `https://www.mediafire.com/file/${name}` } })),
+				folders,
+			});
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				if (!url.includes('get_content')) return fakeFetch(url, options);
+				const content = url.includes('folder_key=sub')
+					? getFolder(['three'], [])
+					: getFolder(['one', 'two'], [{ folderkey: 'sub', name: 'Sub' }]);
+				return Response.json({ response: { folder_content: content } });
+			}) as Mock;
+			const { downloadedFiles } = await download(['https://www.mediafire.com/folder/abc123/Pack 1M']);
+
+			expect(downloadedFiles).toBe(3);
+			expect(fs.readdirSync(path.join(output, 'Pack', 'Sub'))).toEqual(['three.bin']);
+			const speeds = take.mock.calls.map(([linkSpeed]) => linkSpeed);
+			expect(speeds).toHaveLength(3);
+			expect(speeds[0]).toEqual({ maxSpeed: 1024 ** 2 });
+			for (const speed of speeds) expect(speed).toBe(speeds[0]);
+		});
+
+		it('Should limit a partial file When its path has spaces and numbers', async () => {
+			await download(['https://www.mediafire.com/file/cut']);
+			const partialPath = path.join(output, 'part 2.bin.mfdl');
+			fs.renameSync(path.join(output, 'cut.bin.mfdl'), partialPath);
+			const take = watchSpeeds();
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				const range = new Headers(options.headers).get('Range');
+				if (!range) return fakeFetch(url, options);
+				const [start, end] = range.slice('bytes='.length).split('-').map(Number);
+				const headers = { 'Content-Range': `bytes ${start}-/${FILE_SIZE}` };
+				return new Response(CONTENT.slice(start, end ? end + 1 : FILE_SIZE), { status: 206, headers });
+			}) as Mock;
+			const { downloadedFiles } = await download([`${partialPath} 300K`]);
+
+			expect(downloadedFiles).toBe(1);
+			expect(fs.readdirSync(output)).toEqual(['part 2.bin']);
+			expect(take).toHaveBeenCalledWith({ maxSpeed: 300 * 1024 });
+		});
+
+		it('Should skip only its link When the speed has a wrong format', async () => {
+			const { downloadedFiles, failedLinks } = await download([`${one} 2M/s`, two]);
+			expect(downloadedFiles).toBe(1);
+			expect([...failedLinks]).toEqual([[one, invalidSpeed]]);
+			expect(fs.readdirSync(output)).toEqual(['two.bin']);
+		});
+
+		it('Should report the link When it is the only one and its speed has a wrong format', async () => {
+			const { downloadedFiles, failedLinks } = await download([`${one} 2M/s`]);
+			expect(downloadedFiles).toBe(0);
+			expect([...failedLinks]).toEqual([[one, invalidSpeed]]);
+		});
+
+		it('Should accept the same entries When they are inspected', async () => {
+			const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+			const { failedLinks } = await download([`${one} 200K`, `${two} 2M/s`], { inspect: true });
+			expect(log.mock.calls.map(([text]) => JSON.parse(text).link)).toEqual([one]);
+			expect([...failedLinks]).toEqual([[two, invalidSpeed]]);
+		});
+	});
+
 	describe('Disk space', () => {
 		const link = 'https://www.mediafire.com/file/big';
 
@@ -420,7 +508,7 @@ describe('Downloader', () => {
 		const link = 'https://www.mediafire.com/file/pack';
 		const filePath = () => path.join(output, 'pack.bin');
 
-		// Each item of the lists is the answer to one request, and the last one is used for the remaining requests
+		// Answers each request with the next item of its list, and the remaining ones with the last item
 		const mockServer = ({
 			hashes,
 			bodies = [CONTENT],
@@ -527,7 +615,7 @@ describe('Downloader', () => {
 			const watch = watchBars((...changes) => updates.push(changes));
 			await download([link], {}, watch);
 
-			// The status is the only update that does not have the progress as its first argument
+			// Updates of the status, the only ones without the progress as their first argument
 			const statuses = updates.map(([first]) => first).filter((first) => typeof first === 'object');
 			expect(statuses).toEqual([{ status: 'checking' }, {}, ...expected]);
 		});

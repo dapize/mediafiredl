@@ -72,7 +72,7 @@ export class Upgrader {
 		});
 
 		await pipeline(response.body, progress, fs.createWriteStream(this.newBinaryPath)).catch((error: NodeJS.ErrnoException) => {
-			// Timeouts have a numeric code, less useful than their message
+			// Message instead of the code for the timeouts, whose code is only a number
 			const reason = typeof error.code === 'string' ? error.code : error.message;
 			throw new UpgradeError(i18n.__('errors.interruptedUpgrade', { reason }), this.tryAgainHint());
 		});

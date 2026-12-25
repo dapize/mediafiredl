@@ -52,6 +52,7 @@ Optiones:
   -V, --version                 Display version number
   -o, --output <path>           Output directory (default: current directory) (default: "./")
   -m, --max-downloads <number>  Maximum simultaneous downloads (default: "2")
+  -s, --max-speed <speed>       Maximum total speed, shared among all the downloads (e.g. 500K, 2M)
   -i, --input-file <path>       Path to a text file containing Mediafire links
   -d, --details                 Enable verbose output (verbose mode) (default: false)
   --inspect                     Get detailed information about the given link without downloading the file. (default: false)
@@ -93,6 +94,35 @@ When a command is repeated, **mediafiredl** looks at what is already in the outp
 - If a file does not fit in the disk, it is not started, you are told how much space is missing and the others continue.
 
 > The `.mfdl` file has the MediaFire link and the direct link, but never the headers of `--headers-file`.
+
+## 🐢 Limit the speed
+
+`--max-speed 2M` limits the total, shared among all the downloads. To limit a single link, write its speed after it, in quotes: `mediafiredl "https://… 500K"`. For a folder, it is the speed of the whole folder. If you use both, both are respected.
+
+In both cases, the speed is written in the same way:
+
+| Written as           | Meaning                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `500K`, `2M`, `1G`   | KiB, MiB or GiB per second                                                             |
+| `500k`, `2MB`        | The same as `500K` and `2M`: lowercase letters and the final `B` make no difference    |
+| `1.5M`               | Decimals are allowed, with a point                                                     |
+| `200`                | Without a unit, it is in `K`: 200 KiB per second                                       |
+| `0`                  | No limit. For a link, it has no limit of its own, but it still counts for the total    |
+
+If the speed of a link is badly written, only that link is skipped and it is reported in the failed downloads. If it is the one of `--max-speed`, no download starts.
+
+> The limit is not saved in the `.mfdl` file: set it again when you resume.
+
+## 📄 Link lists
+
+On each line, a link or the path of a `.mfdl` file and, optionally, a space and its speed:
+
+```
+https://www.mediafire.com/file/aaa/video.mp4/file
+https://www.mediafire.com/file/bbb/game.rar/file 500K
+```
+
+What comes after the link is always its speed. The list is used with `mediafiredl -i links_list.txt`.
 
 ## 🛡️ Integrity check
 

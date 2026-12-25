@@ -1,0 +1,1 @@
+export { splitLinkSpeed } from './splitLinkSpeed';
