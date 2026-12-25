@@ -9,7 +9,7 @@
 		"maxSpeed": "Maximum total speed, shared among all the downloads (e.g. 500K, 2M)",
 		"inputFile": "Path to a text file containing Mediafire links",
 		"details": "Enable detailed output (verbose mode)",
-		"inspect": "Get detailed information about the provided link without downloading the file. This includes file name, size and other available metadata. Example: mediafiredl --inspect <url>",
+		"inspect": "Get detailed information about the provided link or .mfdl file without downloading it. This includes file name, size and other available metadata. Example: ./mediafiredl --inspect <url>",
 		"beautify": "Return with a beautify format the data to show for the 'inspect' option.",
 		"headersFile": "Path to custom HTTP headers file (raw or JSON format)",
 		"exportHeaders": "Export default headers to file (default: ./headers.txt)",

@@ -246,5 +246,6 @@ jobs:
             artifact/mediafiredl_win-x86_64.exe
             artifact/mediafiredl_macos-arm64
             artifact/mediafiredl_macos-intel
+          body_path: changelog/v${{ env.APP_VERSION }}.md
           generate_release_notes: true
           name: mediafiredl-${{ env.APP_VERSION }}

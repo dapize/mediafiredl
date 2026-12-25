@@ -9,6 +9,8 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
+import { getProgramName } from '@shared/helpers/getProgramName';
+
 import { replaceBinary } from '../../utils/replaceBinary';
 import { UpgradeError } from './UpgradeError';
 import type { IGithubRelease, IRelease, IReleaseAsset, IUpgraderConfig } from './Upgrader.types';
@@ -51,7 +53,9 @@ export class Upgrader {
 		} catch (_err) {
 			throw new UpgradeError(
 				i18n.__('errors.noWritePermission', { folder: chalk.bold(path.dirname(this.binaryPath)) }),
-				process.platform === 'win32' ? i18n.__('hints.useAdmin') : `${chalk.dim(i18n.__('hints.tryWith'))} sudo mediafiredl upgrade`,
+				process.platform === 'win32'
+					? i18n.__('hints.useAdmin')
+					: `${chalk.dim(i18n.__('hints.tryWith'))} sudo ${getProgramName()} upgrade`,
 			);
 		}
 	}
@@ -108,7 +112,7 @@ export class Upgrader {
 	}
 
 	private tryAgainHint(): string {
-		return `${chalk.dim(i18n.__('hints.tryAgain'))} mediafiredl upgrade`;
+		return `${chalk.dim(i18n.__('hints.tryAgain'))} ${getProgramName()} upgrade`;
 	}
 
 	private notOfficialError(): UpgradeError {

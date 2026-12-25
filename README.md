@@ -28,10 +28,10 @@ chmod +x ./mediafiredl
 
 On older x64 processors without SSE4.2, `mediafiredl_linux` fails with `Illegal instruction`. In that case, download `mediafiredl_linux-legacy` instead.
 
-### Upgrade
+## ⬆️ Upgrade
 
 ```bash
-mediafiredl upgrade
+./mediafiredl upgrade
 ```
 
 It downloads the latest version, checks its SHA256 and replaces the binary. If something fails, you keep the version that you already had.
@@ -55,7 +55,7 @@ Optiones:
   -s, --max-speed <speed>       Maximum total speed, shared among all the downloads (e.g. 500K, 2M)
   -i, --input-file <path>       Path to a text file containing Mediafire links
   -d, --details                 Enable verbose output (verbose mode) (default: false)
-  --inspect                     Get detailed information about the given link without downloading the file. (default: false)
+  --inspect                     Get detailed information about the given link or .mfdl file without downloading it. (default: false)
   -H, --headers-file <path>     Path to custom HTTP headers file (raw or JSON format)
   --export-default-headers [path]  Export default headers to file (default: ./headers.txt)
   -B, --buffer-size <number>    RAM buffer size for downloads (in megabytes) (default: "64")
@@ -75,10 +75,10 @@ While it is being downloaded, the file is called `file.rar.mfdl`, and it takes i
 
 ```bash
 ## Run the same command again: it works with links, folders and lists
-mediafiredl -i links_list.txt
+./mediafiredl -i links_list.txt
 
 ## Or use the .mfdl file, even if you copied it to another PC
-mediafiredl file.rar.mfdl
+./mediafiredl file.rar.mfdl
 ```
 
 When a command is repeated, **mediafiredl** looks at what is already in the output folder:
@@ -93,11 +93,17 @@ When a command is repeated, **mediafiredl** looks at what is already in the outp
 - If the file changed on MediaFire, it starts over: `↻ New version`.
 - If a file does not fit in the disk, it is not started, you are told how much space is missing and the others continue.
 
+To see which file a `.mfdl` belongs to without continuing its download, use `--inspect`. It asks MediaFire for its data and shows the link, the direct link, the name, the size and the hash:
+
+```bash
+./mediafiredl --inspect --beautify file.rar.mfdl
+```
+
 > The `.mfdl` file has the MediaFire link and the direct link, but never the headers of `--headers-file`.
 
 ## 🐢 Limit the speed
 
-`--max-speed 2M` limits the total, shared among all the downloads. To limit a single link, write its speed after it, in quotes: `mediafiredl "https://… 500K"`. For a folder, it is the speed of the whole folder. If you use both, both are respected.
+`--max-speed 2M` limits the total, shared among all the downloads. To limit a single link, write its speed after it, in quotes: `./mediafiredl "https://… 500K"`. For a folder, it is the speed of the whole folder. If you use both, both are respected.
 
 In both cases, the speed is written in the same way:
 
@@ -115,14 +121,23 @@ If the speed of a link is badly written, only that link is skipped and it is rep
 
 ## 📄 Link lists
 
-On each line, a link or the path of a `.mfdl` file and, optionally, a space and its speed:
+To download several links at once, write them in a text file, one per line:
 
 ```
 https://www.mediafire.com/file/aaa/video.mp4/file
 https://www.mediafire.com/file/bbb/game.rar/file 500K
+file.rar.mfdl
 ```
 
-What comes after the link is always its speed. The list is used with `mediafiredl -i links_list.txt`.
+Then use that file with `-i`:
+
+```bash
+./mediafiredl -i links_list.txt
+```
+
+- Each line can be the link of a file, the link of a folder, or the path of a `.mfdl` file to continue its download.
+- To limit the speed of a line, add a space and the speed at the end, like the `500K` of the example. It is optional, and it is written as explained in the previous section.
+- Do not write anything else after the link, such as a comment: it would be read as its speed.
 
 ## 🛡️ Integrity check
 

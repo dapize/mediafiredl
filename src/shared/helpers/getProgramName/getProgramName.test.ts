@@ -21,4 +21,12 @@ describe('getProgramName Helper Function', () => {
 	it.each(['mediafiredl', './mediafiredl', '/opt/mediafiredl'])('Should keep the name When the platform is linux and it is %s', (argv0) => {
 		expect(getProgramName({ argv0, execPath: '/opt/mediafiredl', platform: 'linux' }, '/opt')).toBe(argv0);
 	});
+
+	it.each([
+		['linux', './my tools/mediafiredl', "'./my tools/mediafiredl'"],
+		['win32', '.\\my tools\\mediafiredl', '".\\my tools\\mediafiredl"'],
+		['win32', 'C:\\Tools\\my program.exe', '"./my program.exe"'],
+	] as const)('Should quote the name with spaces When the platform is %s and it is %s', (platform, argv0, expected) => {
+		expect(getProgramName({ argv0, execPath: argv0, platform }, 'C:\\Tools')).toBe(expected);
+	});
 });

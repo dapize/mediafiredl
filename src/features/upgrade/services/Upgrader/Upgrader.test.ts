@@ -9,8 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
 
+import { getProgramName } from '@shared/helpers/getProgramName';
+
 import { UpgradeError } from './UpgradeError';
 import { Upgrader } from './Upgrader';
+
+vi.mock('@shared/helpers/getProgramName');
 
 describe('Upgrader', () => {
 	const assetName = 'mediafiredl_linux';
@@ -44,6 +48,7 @@ describe('Upgrader', () => {
 	};
 
 	beforeEach(() => {
+		vi.mocked(getProgramName).mockReturnValue('./mediafiredl');
 		folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
 		binaryPath = path.join(folder, 'mediafiredl');
 		fs.writeFileSync(binaryPath, 'current binary');
@@ -138,7 +143,7 @@ describe('Upgrader', () => {
 
 			expect(error).toMatchObject({
 				message: i18n.__('errors.interruptedUpgrade', { reason: 'ECONNRESET' }),
-				hint: `${i18n.__('hints.tryAgain')} mediafiredl upgrade`,
+				hint: `${i18n.__('hints.tryAgain')} ./mediafiredl upgrade`,
 			});
 		});
 
@@ -168,7 +173,7 @@ describe('Upgrader', () => {
 		});
 
 		it.each([
-			['linux', `${i18n.__('hints.tryWith')} sudo mediafiredl upgrade`],
+			['linux', `${i18n.__('hints.tryWith')} sudo ./mediafiredl upgrade`],
 			['win32', i18n.__('hints.useAdmin')],
 		] as const)('Should suggest how to get the permission When the folder is not writable on %s', async (platform, hint) => {
 			vi.spyOn(process, 'platform', 'get').mockReturnValue(platform);

@@ -28,10 +28,10 @@ chmod +x ./mediafiredl
 
 En procesadores x64 antiguos sin SSE4.2, `mediafiredl_linux` falla con `Illegal instruction` (`Instrucción ilegal`). En ese caso, descarga `mediafiredl_linux-legacy`.
 
-### Actualizar
+## ⬆️ Actualizar
 
 ```bash
-mediafiredl upgrade
+./mediafiredl upgrade
 ```
 
 Descarga la última versión, comprueba su SHA256 y reemplaza el binario. Si algo falla, te quedas con la versión que ya tenías.
@@ -55,7 +55,7 @@ Optiones:
   -s, --max-speed <speed>       Velocidad máxima total, repartida entre todas las descargas (ej.: 500K, 2M)
   -i, --input-file <path>       Ruta a un archivo de texto que contiene enlaces de Mediafire
   -d, --details                 Habilitar salida detallada (modo detallado) (predeterminado: false)
-  --inspect                     Obtiene información detallada sobre el enlace proporcionado sin descargar el archivo. (predeterminado: false)
+  --inspect                     Obtiene información detallada sobre el enlace o archivo .mfdl proporcionado sin descargarlo. (predeterminado: false)
   -H, --headers-file <path>     Ruta al archivo de encabezados HTTP personalizados (formato raw o JSON)
   --export-default-headers [path]  Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)
   -B, --buffer-size <number>    Tamaño del buffer en RAM para las descargas (en megabytes) (default: "64")
@@ -75,10 +75,10 @@ Mientras se descarga, el archivo se llama `archivo.rar.mfdl`, y toma su nombre r
 
 ```bash
 ## Repite la misma orden: sirve para enlaces, carpetas y listas
-mediafiredl -i lista_enlaces.txt
+./mediafiredl -i lista_enlaces.txt
 
 ## O usa el archivo .mfdl, aunque lo hayas copiado a otra PC
-mediafiredl archivo.rar.mfdl
+./mediafiredl archivo.rar.mfdl
 ```
 
 Al repetir una orden, **mediafiredl** mira lo que ya hay en la carpeta de destino:
@@ -93,11 +93,17 @@ Al repetir una orden, **mediafiredl** mira lo que ya hay en la carpeta de destin
 - Si el archivo cambió en MediaFire, empieza de cero: `↻ Nueva versión`.
 - Si un archivo no cabe en el disco, no lo empieza, te dice cuánto espacio falta y sigue con los demás.
 
+Para ver a qué archivo pertenece un `.mfdl` sin continuar su descarga, usa `--inspect`. Consulta sus datos en MediaFire y muestra el enlace, el enlace directo, el nombre, el tamaño y el hash:
+
+```bash
+./mediafiredl --inspect --beautify archivo.rar.mfdl
+```
+
 > El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca los encabezados de `--headers-file`.
 
 ## 🐢 Limitar la velocidad
 
-`--max-speed 2M` limita el total, repartido entre todas las descargas. Para limitar un solo enlace, escribe su velocidad detrás, entre comillas: `mediafiredl "https://… 500K"`. En una carpeta, es la velocidad de toda la carpeta. Si usas las dos, se respetan ambas.
+`--max-speed 2M` limita el total, repartido entre todas las descargas. Para limitar un solo enlace, escribe su velocidad detrás, entre comillas: `./mediafiredl "https://… 500K"`. En una carpeta, es la velocidad de toda la carpeta. Si usas las dos, se respetan ambas.
 
 En los dos casos, la velocidad se escribe igual:
 
@@ -115,14 +121,23 @@ Si la velocidad de un enlace está mal escrita, se salta solo ese enlace y apare
 
 ## 📄 Listas de enlaces
 
-En cada línea, un enlace o la ruta de un `.mfdl` y, si quieres, un espacio y su velocidad:
+Para descargar varios enlaces de una vez, escríbelos en un archivo de texto, uno por línea:
 
 ```
 https://www.mediafire.com/file/aaa/video.mp4/file
 https://www.mediafire.com/file/bbb/juego.rar/file 500K
+archivo.rar.mfdl
 ```
 
-Lo que va detrás del enlace es siempre su velocidad. La lista se usa con `mediafiredl -i lista_enlaces.txt`.
+Después usa ese archivo con `-i`:
+
+```bash
+./mediafiredl -i lista_enlaces.txt
+```
+
+- Cada línea puede ser el enlace de un archivo, el enlace de una carpeta o la ruta de un `.mfdl` para continuar su descarga.
+- Para limitar la velocidad de una línea, añade al final un espacio y la velocidad, como el `500K` del ejemplo. Es opcional, y se escribe como se explica en la sección anterior.
+- No escribas nada más detrás del enlace, como un comentario: se leería como su velocidad.
 
 ## 🛡️ Comprobación de integridad
 

@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
 
-import { getProgramName } from '../../helpers/getProgramName';
-import { quoteArgument } from '../../utils/quoteArgument';
+import { getProgramName } from '@shared/helpers/getProgramName';
+import { quoteArgument } from '@shared/utils/quoteArgument';
+
 import { renderContinueHint } from './renderContinueHint';
 
-vi.mock('../../helpers/getProgramName');
+vi.mock('@shared/helpers/getProgramName');
 
 describe('renderContinueHint', () => {
 	beforeEach(() => {
@@ -27,13 +28,5 @@ describe('renderContinueHint', () => {
 		const args = ['--details', '-m', '7', '-o', './my-downloads', 'https://www.mediafire.com/folder/n1s8fmweopwc1/My_pack'];
 		const command = `mediafiredl ${args.join(' ')}`;
 		expect(stripVTControlCharacters(renderContinueHint(args))).toBe(`${i18n.__('hints.repeat')}\n  ${command}`);
-	});
-
-	it.each([
-		['.\\mediafiredl', '.\\mediafiredl'],
-		['./my tools/mediafiredl', quoteArgument('./my tools/mediafiredl')],
-	])('Should quote the program only if it has spaces When it is %s', (program, expected) => {
-		vi.mocked(getProgramName).mockReturnValue(program);
-		expect(stripVTControlCharacters(renderContinueHint(['-d']))).toBe(`${i18n.__('hints.repeat')}\n  ${expected} -d`);
 	});
 });

@@ -13,7 +13,8 @@
     "verbatimModuleSyntax": true,
     "paths": {
       "@features/*": ["./src/features/*"],
-      "@i18n/*": ["./src/i18n/*"]
+      "@i18n/*": ["./src/i18n/*"],
+      "@shared/*": ["./src/shared/*"]
     }
   },
   "include": ["src", "vitest.config.ts"]
