@@ -72,6 +72,17 @@ describe('PartialFile', () => {
 		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(6000);
 	});
 
+	it('Should still be a partial file When it cannot take its final name', async () => {
+		const partialFile = PartialFile.create(filePath, metadata);
+		await write(partialFile, 0, content.length);
+		const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+			throw new Error('EBUSY');
+		});
+		expect(() => partialFile.finish(content.subarray(0, headerSize), content.length, filePath)).toThrow('EBUSY');
+		rename.mockRestore();
+		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(content.length);
+	});
+
 	it('Should not open a file When it does not exist or is not a partial file', () => {
 		expect(PartialFile.open(`${filePath}.mfdl`)).toBeNull();
 		const otherFile = path.join(folder, 'other.mfdl');

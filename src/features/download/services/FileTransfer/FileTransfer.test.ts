@@ -192,6 +192,21 @@ describe('FileTransfer', () => {
 		expect(partialFile?.metadata).toMatchObject({ link, quickKey: 'yk4df25tarcjvd7', size: content.length, hash: getHash(content) });
 	});
 
+	it('Should save what is still in RAM When the connection is lost and the disk is slow', async () => {
+		handlers = [cutAfter(150_000), ...Array.from({ length: 5 }, () => refuse)];
+		const partialFile = createPartial(0);
+		const createWriteStream = partialFile.createWriteStream.bind(partialFile);
+		vi.spyOn(partialFile, 'createWriteStream').mockImplementation((position) => {
+			const stream = createWriteStream(position);
+			const write = stream._write.bind(stream);
+			stream._write = (chunk, encoding, callback) => setTimeout(() => write(chunk, encoding, callback), 30);
+			stream._writev = undefined;
+			return stream;
+		});
+		await expect(createTransfer({ partialFile }).run()).rejects.toThrow();
+		expect(PartialFile.open(partialPath())?.downloaded).toBe(150_000);
+	});
+
 	it('Should not leave a partial file When nothing was received', async () => {
 		handlers = Array.from({ length: 6 }, () => refuse);
 		await expect(createTransfer().run()).rejects.toThrow();

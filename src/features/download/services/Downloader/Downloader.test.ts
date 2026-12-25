@@ -355,6 +355,13 @@ describe('Downloader', () => {
 			expect(fs.readdirSync(output)).toEqual([]);
 		});
 
+		it('Should start the next download When the previous one already finished', async () => {
+			const statfsSync = setFreeSpace(FILE_SIZE * 1.5);
+			const { downloadedFiles } = await download([link, 'https://www.mediafire.com/file/slow'], { concurrencyLimit: 1 });
+			statfsSync.mockRestore();
+			expect(downloadedFiles).toBe(2);
+		});
+
 		it('Should only start the downloads that fit together When there are several', async () => {
 			const statfsSync = setFreeSpace(FILE_SIZE * 1.5);
 			const otherLink = 'https://www.mediafire.com/file/slow';

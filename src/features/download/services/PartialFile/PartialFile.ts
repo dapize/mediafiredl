@@ -65,7 +65,13 @@ export class PartialFile {
 		}
 		this.writeStart(start);
 		fs.truncateSync(this.path, size);
-		fs.renameSync(this.path, filePath);
+		try {
+			fs.renameSync(this.path, filePath);
+		} catch (error) {
+			// Windows does not allow it while another program has the file open, e.g. to copy it
+			this.writeStart(serializeHeader(this.metadata));
+			throw error;
+		}
 	}
 
 	public deleteIfEmpty(): void {
