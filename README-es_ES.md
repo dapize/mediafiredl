@@ -1,191 +1,320 @@
 <div align="center">
-    <img src="assets/icon.png" width="128" alt="Mediafire DL"/>
+    <img src="assets/icon.png" width="128" alt="Logo de Mediafire DL"/>
+    <h1>Mediafire DL</h1>
     <p>
-        <h1>Mediafire DL</h1>
-    </p>
-    <p>
-        <a href="README.md"><img src="en_US.png" alt="English Language"/> Ingles</a> — <a href="README-es_ES.md"><img src="es_ES.png" alt="English Language"/> Español</a>
+        <a href="README.md"><img src="assets/en_US.png" alt=""/> English</a> — <a href="README-es_ES.md"><img src="assets/es_ES.png" alt=""/> Español</a>
     </p>
 </div>
 
-Un programa de terminal simple pero muy útil para descargar archivos y carpetas de mediafire.com, construido con Typescript, Bun y música, disfrutando de la ingeniería inversa.
+Descarga archivos y carpetas de mediafire.com desde la terminal. Un programa simple pero muy útil, hecho con TypeScript, Bun y música, disfrutando de la ingeniería inversa.
 
-> 🔔 Súper importante: usa la versión 0.5.0 o superior (mejor si es [la más reciente](https://github.com/dapize/mediafiredl/releases/latest)). MediaFire empezó a exigir una verificación de Cloudflare en muchos archivos comprimidos y las versiones anteriores ya no pueden descargarlos. Actualizar porfa
+![Descarga de un archivo con mediafiredl](assets/preview.gif)
 
-## 📸 Vista previa
+- 📂 **Archivos, carpetas y listas:** descarga enlaces sueltos, carpetas completas con sus subcarpetas o todos los enlaces de un archivo de texto.
+- ⏯️ **Reanuda:** continúa las descargas interrumpidas y reintenta si se corta la conexión.
+- ✅ **Comprueba:** compara cada archivo con el hash que guarda MediaFire.
+- 🎚️ **A tu ritmo:** elige cuántas descargas hace a la vez y a qué velocidad.
+- 🎒 **Portable:** es un solo ejecutable para Linux, Windows y macOS, con mensajes en español e inglés.
 
-![Preview!](preview.gif)
+## 📑 Índice
+
+- [Instalación](#-instalación): cómo obtener el programa en Linux, Windows y macOS.
+- [Primeros pasos](#-primeros-pasos): tu primera descarga y las órdenes más habituales.
+- [Guía](#-guía): cómo hacer cada cosa, con ejemplos.
+- [Comprobar la integridad](#-comprobar-la-integridad): cómo sabes que un archivo llegó sin daños.
+- [Opciones](#-opciones): todas las opciones y sus valores por defecto.
+- [Estados de una descarga](#-estados-de-una-descarga): qué significa cada mensaje que ves en la pantalla.
+- [Actualizar](#-actualizar): cómo pasar a la última versión.
+- [Compilar desde el código](#-compilar-desde-el-código): cómo crear tu propio ejecutable.
+- [Ayuda y contribuciones](#-ayuda-y-contribuciones): dónde informar de un error o proponer un cambio.
+- [Donar](#-donar): cómo apoyar el proyecto.
+- [Licencia](#-licencia): MIT.
 
 ## 🔧 Instalación
 
-Solo tienes que ir a la [página de lanzamiento](https://github.com/dapize/mediafiredl/releases) para obtener el binario correcto. Los sistemas operativos compatibles son: Linux, Windows (Intel y ARM), Mac (Intel y ARM). Es portable
+### Linux
+
+Para procesadores x64 (Intel o AMD):
 
 ```bash
-## Ejemplo de una instalación en linux
-wget -c https://github.com/dapize/mediafiredl/releases/download/v0.8.0/mediafiredl_linux -O mediafiredl
-chmod +x ./mediafiredl
+wget -O mediafiredl https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_linux
+chmod +x mediafiredl
 ```
 
-En procesadores x64 antiguos sin SSE4.2, `mediafiredl_linux` falla con `Illegal instruction` (`Instrucción ilegal`). En ese caso, descarga `mediafiredl_linux-legacy`.
+Si al abrirlo aparece `Illegal instruction` (`Instrucción ilegal`), tu procesador es antiguo y no tiene SSE4.2. En ese caso, cambia `mediafiredl_linux` por `mediafiredl_linux-legacy` en el enlace.
 
-## ⬆️ Actualizar
+<details>
+<summary><strong>Instalar en Windows</strong></summary>
+
+1. Descarga [`mediafiredl_win-x86_64.exe`](https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_win-x86_64.exe) o, si tu procesador es ARM, [`mediafiredl_win-arm64.exe`](https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_win-arm64.exe).
+2. Cambia el nombre del archivo a `mediafiredl.exe`.
+3. Abre una terminal en su carpeta.
+
+Si usas CMD, escribe `.\mediafiredl` donde los ejemplos dicen `./mediafiredl`.
+
+</details>
+
+<details>
+<summary><strong>Instalar en macOS</strong></summary>
+
+Para Apple Silicon (M1 o posterior):
 
 ```bash
-./mediafiredl upgrade
+curl -L -o mediafiredl https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_macos-arm64
+chmod +x mediafiredl
 ```
 
-Descarga la última versión, comprueba su SHA256 y reemplaza el binario. Si algo falla, te quedas con la versión que ya tenías.
+En un Mac con Intel, cambia `arm64` por `intel` en el enlace.
 
-> Este comando existe desde la versión 0.7.0. Si tienes una anterior, descarga la nueva a mano una última vez.
+</details>
 
-## ✨ Uso
+## 🚀 Primeros pasos
 
-```
-Uso: mediafiredl [opciones] [comando] [links...]
-
-Descarga archivos y carpetas de Mediafire
-
-Argumentos:
-  links                         Enlaces de archivos o carpetas de Mediafire, o archivos .mfdl para continuar su descarga
-
-Optiones:
-  -V, --version                 Muestra el número de versión
-  -o, --output <path>           Directorio de salida (predeterminado: directorio actual) (predeterminado: "./")
-  -m, --max-downloads <number>  Descargas simultáneas máximas (predeterminado: "2")
-  -s, --max-speed <speed>       Velocidad máxima total, repartida entre todas las descargas (ej.: 500K, 2M)
-  -i, --input-file <path>       Ruta a un archivo de texto que contiene enlaces de Mediafire
-  -d, --details                 Habilitar salida detallada (modo detallado) (predeterminado: false)
-  --inspect                     Obtiene información detallada sobre el enlace o archivo .mfdl proporcionado sin descargarlo. (predeterminado: false)
-  -H, --headers-file <path>     Ruta al archivo de encabezados HTTP personalizados (formato raw o JSON)
-  --export-default-headers [path]  Exportar encabezados predeterminados a un archivo (predeterminado: ./headers.txt)
-  -B, --buffer-size <number>    Tamaño del buffer en RAM para las descargas (en megabytes) (default: "64")
-  --no-verify                   No comprobar la integridad de los archivos descargados
-  --beautify                    Devuelve con un formato embellecedor los datos a mostrar para la opción 'inspect'. (predeterminado: false)
-  -h, --help                    Mostrar ayuda
-
-Comandos:
-  upgrade                       Actualiza mediafiredl a la última versión
-```
-
-**¡Y listo!** Eso es todo lo que necesitas para usar **mediafiredl**.
-
-## ⏯️ Reanudar descargas
-
-Mientras se descarga, el archivo se llama `archivo.rar.mfdl`, y toma su nombre real al terminar. Si algo la interrumpe, tienes dos formas de continuar:
+Escribe `./mediafiredl`, un espacio y el enlace:
 
 ```bash
-## Repite la misma orden: sirve para enlaces, carpetas y listas
-./mediafiredl -i lista_enlaces.txt
-
-## O usa el archivo .mfdl, aunque lo hayas copiado a otra PC
-./mediafiredl archivo.rar.mfdl
+./mediafiredl https://www.mediafire.com/file/aaa/video.mp4/file
 ```
 
-Al repetir una orden, **mediafiredl** mira lo que ya hay en la carpeta de destino:
+El archivo se guarda en la carpeta en la que estás. Puedes cancelar con `Ctrl+C` y continuar después repitiendo la misma orden.
 
-| En la carpeta está...                  | Qué hace                                                        |
-| -------------------------------------- | --------------------------------------------------------------- |
-| El archivo completo                    | Lo salta: `✔ Ya descargado`                                     |
-| Su `.mfdl`                             | Continúa la descarga: `↻ Reanudando`                            |
-| Otro archivo distinto con ese nombre   | No lo toca, y guarda el nuevo como `archivo (1).rar`            |
-
-- Si se corta la conexión, lo reintenta hasta 5 veces seguidas sin perder lo descargado.
-- Si el archivo cambió en MediaFire, empieza de cero: `↻ Nueva versión`.
-- Si un archivo no cabe en el disco, no lo empieza, te dice cuánto espacio falta y sigue con los demás.
-
-Para ver a qué archivo pertenece un `.mfdl` sin continuar su descarga, usa `--inspect`. Consulta sus datos en MediaFire y muestra el enlace, el enlace directo, el nombre, el tamaño y el hash:
+Lo más habitual:
 
 ```bash
-./mediafiredl --inspect --beautify archivo.rar.mfdl
+# Una carpeta completa
+./mediafiredl https://www.mediafire.com/folder/bbb/Fotos
+
+# Todos los enlaces de un archivo de texto, un enlace por línea
+./mediafiredl -i lista.txt
+
+# Guardar en otra carpeta
+./mediafiredl -o ./descargas https://www.mediafire.com/file/aaa/video.mp4/file
+
+# Cuatro descargas a la vez, a 2 MiB por segundo entre todas
+./mediafiredl -m 4 -s 2M -i lista.txt
 ```
 
-> El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca los encabezados de `--headers-file`.
+## 📖 Guía
 
-## 🐢 Limitar la velocidad
+### Descargar carpetas
 
-`--max-speed 2M` limita el total, repartido entre todas las descargas. Para limitar un solo enlace, escribe su velocidad detrás, entre comillas: `./mediafiredl "https://… 500K"`. En una carpeta, es la velocidad de toda la carpeta. Si usas las dos, se respetan ambas.
+Usa el enlace de la carpeta igual que el de un archivo. Se crea una carpeta con su nombre y, dentro, sus archivos y subcarpetas. La descarga empieza enseguida, mientras se sigue leyendo el resto del contenido.
 
-En los dos casos, la velocidad se escribe igual:
+![Descarga de una carpeta con dos subcarpetas](assets/folder.gif)
 
-| Se escribe         | Significa                                                                                 |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `500K`, `2M`, `1G` | KiB, MiB o GiB por segundo                                                                |
-| `500k`, `2MB`      | Lo mismo que `500K` y `2M`: dan igual las minúsculas y la `B` final                       |
-| `1.5M`             | Admite decimales, con punto                                                               |
-| `200`              | Sin unidad son `K`: 200 KiB por segundo                                                   |
-| `0`                | Sin límite. En un enlace, que no tiene límite propio, aunque sigue contando para el total |
+### Descargar una lista de enlaces
 
-Si la velocidad de un enlace está mal escrita, se salta solo ese enlace y aparece en las descargas fallidas. Si es la de `--max-speed`, no empieza ninguna descarga.
+Escribe los enlaces en un archivo de texto, uno por línea. Ejemplo de un archivo `lista.txt`:
 
-> El límite no se guarda en el `.mfdl`: indícalo otra vez al reanudar.
-
-## 📄 Listas de enlaces
-
-Para descargar varios enlaces de una vez, escríbelos en un archivo de texto, uno por línea:
-
-```
+```bash
 https://www.mediafire.com/file/aaa/video.mp4/file
-https://www.mediafire.com/file/bbb/juego.rar/file 500K
+https://www.mediafire.com/folder/bbb/Fotos
+https://www.mediafire.com/file/ccc/juego.rar/file 500K
 archivo.rar.mfdl
 ```
 
 Después usa ese archivo con `-i`:
 
 ```bash
-./mediafiredl -i lista_enlaces.txt
+./mediafiredl -i lista.txt
 ```
 
-- Cada línea puede ser el enlace de un archivo, el enlace de una carpeta o la ruta de un `.mfdl` para continuar su descarga.
-- Para limitar la velocidad de una línea, añade al final un espacio y la velocidad, como el `500K` del ejemplo. Es opcional, y se escribe como se explica en la sección anterior.
-- No escribas nada más detrás del enlace, como un comentario: se leería como su velocidad.
+- Cada línea puede ser un archivo, una carpeta o la ruta de un `.mfdl` para [continuar su descarga](#reanudar-descargas).
+- Para [limitar la velocidad](#limitar-la-velocidad) de una línea, añade al final un espacio y la velocidad, como el `500K` del ejemplo.
+- No añadas comentarios ni ningún otro texto: el programa los leería como enlaces o velocidades.
+- Un enlace repetido se descarga una sola vez.
+- No se puede combinar `-i` con enlaces escritos en la misma orden.
 
-## 🛡️ Comprobación de integridad
+![Descarga de una lista de enlaces](assets/file.gif)
 
-MediaFire guarda el hash de cada archivo (SHA256, o MD5 en los más antiguos). **mediafiredl** calcula el hash de lo que descarga y compara ambos, así sabes que el archivo no se corrompió por el camino:
+### Elegir dónde se guardan los archivos
 
-| Estado            | Significado                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `✔ Verificado`    | El hash es el mismo que el de MediaFire                                                               |
-| `↻ Reintentando`  | El hash era distinto, así que el archivo se está descargando una vez más                              |
-| `✖ Corrupto`      | El segundo intento también falló: se borra el archivo y el enlace aparece en las descargas fallidas   |
-| `⚠ Sin verificar` | El archivo se descargó, pero MediaFire no proporcionó su hash                                         |
-
-Usa `--no-verify` para desactivarla, o `--inspect` para ver el hash sin descargar el archivo.
-
-## 📌 Ejemplos
-
-#### Descarga por carpeta
-
-![Preview!](folder.gif)
-
-#### Descarga desde un archivo de texto (un enlace por línea)
-
-![Preview!](file.gif)
-
-#### Descarga con más detalles
-
-![Preview!](details.gif)
-
-## 📦️ Compila tu propio MediafireDL
-
-Primero, [clona el repo de MediafireDL](https://docs.github.com/es/repositories/creating-and-managing-repositories/cloning-a-repository). Luego, ingresa al directorio mediafiredl, instala las dependencias y ejecuta el comando de compilación:
-> Obviamente tienes que tener [Bun](https://bun.com/) (1.5.0 o superior) instalado en tu sistema primero.
+Usa `-o` para indicar la carpeta. Si no existe, se crea:
 
 ```bash
+./mediafiredl -o ./descargas https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+- Nunca se reemplaza un archivo tuyo: si ya hay otro distinto con el mismo nombre, el nuevo se guarda como `archivo (1).rar`.
+- Si un archivo no cabe en el disco, no se empieza a descargar. Verás cuánto espacio falta, y los demás continúan.
+
+### Reanudar descargas
+
+Mientras se descarga, el archivo se llama `archivo.rar.mfdl`, y toma su nombre real al terminar. Si algo la interrumpe, repite la misma orden. Sirve para enlaces, carpetas y listas:
+
+```bash
+./mediafiredl -i lista.txt
+```
+
+Los archivos completos se saltan, los que quedaron a medias continúan donde estaban y los que faltan se descargan.
+
+También puedes continuar un solo archivo con su `.mfdl`, aunque lo hayas copiado a otra PC:
+
+```bash
+./mediafiredl archivo.rar.mfdl
+```
+
+- El archivo termina en la carpeta donde está el `.mfdl`, aunque uses `-o`.
+- Si se corta la conexión, se reintenta hasta 5 veces seguidas sin perder lo descargado.
+- Si el archivo cambió en MediaFire, la descarga empieza de cero.
+- El límite de velocidad no se guarda en el `.mfdl`: indícalo otra vez.
+
+> El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca tus [encabezados](#usar-tus-propios-encabezados-http).
+
+### Limitar la velocidad
+
+Para limitar el total, repartido entre todas las descargas, usa `-s`:
+
+```bash
+./mediafiredl -s 2M -i lista.txt
+```
+
+Para limitar un solo enlace, añade al final un espacio y su velocidad, todo entre comillas. En una carpeta, el límite se reparte entre sus archivos:
+
+```bash
+./mediafiredl "https://www.mediafire.com/file/aaa/video.mp4/file 500K"
+```
+
+Si usas los dos límites, se respetan ambos. La velocidad se escribe igual en los dos casos:
+
+| Se escribe         | Significa                                                         |
+| ------------------ | ----------------------------------------------------------------- |
+| `500K`, `2M`, `1G` | KiB, MiB o GiB por segundo                                        |
+| `500k`, `2MB`      | Lo mismo que `500K` y `2M`                                        |
+| `1.5M`             | Admite decimales, con punto                                       |
+| `200`              | Sin unidad son KiB: 200 KiB por segundo                           |
+| `0`                | Sin límite propio. Un enlace con `0` sigue contando para el total |
+
+Si la velocidad de un enlace está mal escrita, se salta solo ese enlace. Si es la de `-s`, no empieza ninguna descarga.
+
+### Consultar un enlace sin descargarlo
+
+Con `--inspect` ves el nombre, el tamaño, el hash y el enlace directo. Añade `--beautify` para leerlo con comodidad:
+
+```bash
+./mediafiredl --inspect --beautify https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+```
+Enlace: https://www.mediafire.com/file/aaa/video.mp4/file
+Enlace directo: https://download2388.mediafire.com/…/aaa/video.mp4
+Nombre del archivo: video.mp4
+Tamaño: 148.60 MiB
+Hash: 544278d2aef940af06ad3e506708b79738cbd97b6641c9253ef1cebddff836c1 (SHA256)
+```
+
+Sin `--beautify`, cada archivo es una línea de JSON, lista para usarla en tus scripts:
+
+```json
+{"link":"…","directLink":"…","fileName":"video.mp4","size":155818393,"hash":"5442…","hashAlgorithm":"sha256"}
+```
+
+También funciona con carpetas, con listas y con un `.mfdl`, para saber a qué archivo pertenece.
+
+### Usar tus propios encabezados HTTP
+
+Exporta los predeterminados, edítalos y úsalos con `-H`:
+
+```bash
+./mediafiredl --export-default-headers
+./mediafiredl -H headers.txt https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+- Escribe un encabezado por línea, como `Nombre: valor`. También se admite un archivo JSON.
+- Los que no indiques conservan su valor predeterminado.
+- Mantén `Accept-Encoding: identity`: con otro valor, los archivos podrían dañarse, y el programa te pedirá confirmación.
+- Se usan al descargar los archivos, no al consultar las páginas de MediaFire.
+
+## ✅ Comprobar la integridad
+
+**mediafiredl** comprueba que cada archivo llegó completo y sin daños, sin que tengas que hacer nada. MediaFire guarda el hash de cada archivo (SHA256, o MD5 en los más antiguos) y el programa lo compara con el de lo que descargó:
+
+- **Si coinciden**, verás `✔ Verificado` junto al archivo.
+- **Si no coinciden**, lo descarga una vez más. Si vuelve a fallar, borra el archivo y muestra el enlace en las descargas fallidas.
+- **Si MediaFire no proporciona el hash**, conserva el archivo y verás `⚠ Sin verificar`.
+
+Para desactivar la comprobación, usa `--no-verify`:
+
+```bash
+./mediafiredl --no-verify https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+## 📋 Opciones
+
+```
+./mediafiredl [opciones] [enlaces o archivos .mfdl...]
+```
+
+| Opción                            | Para qué sirve                                                                                         | Por defecto     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------- |
+| `-i`, `--input-file <ruta>`       | Descarga los enlaces de un [archivo de texto](#descargar-una-lista-de-enlaces)                         |                 |
+| `-o`, `--output <ruta>`           | [Carpeta](#elegir-dónde-se-guardan-los-archivos) donde se guardan los archivos                         | Carpeta actual  |
+| `-m`, `--max-downloads <número>`  | Descargas a la vez                                                                                     | `2`             |
+| `-s`, `--max-speed <velocidad>`   | [Velocidad máxima](#limitar-la-velocidad) entre todas las descargas                                    | Sin límite      |
+| `-d`, `--details`                 | Muestra también el tamaño descargado, el tiempo transcurrido y el tipo de hash                         |                 |
+| `--no-verify`                     | No [comprueba la integridad](#-comprobar-la-integridad) de los archivos                                |                 |
+| `--inspect`                       | Muestra los [datos de un enlace](#consultar-un-enlace-sin-descargarlo) o de un `.mfdl` sin descargarlo |                 |
+| `--beautify`                      | Hace más legible la salida de `--inspect`                                                              |                 |
+| `-H`, `--headers-file <ruta>`     | Usa tus propios [encabezados HTTP](#usar-tus-propios-encabezados-http)                                 |                 |
+| `--export-default-headers [ruta]` | Guarda en un archivo los encabezados predeterminados                                                   | `./headers.txt` |
+| `-B`, `--buffer-size <MB>`        | Memoria RAM máxima que cada descarga usa como búfer. Bájala si tu equipo tiene poca                    | `64`            |
+| `-V`, `--version`                 | Muestra la versión                                                                                     |                 |
+| `-h`, `--help`                    | Muestra la ayuda                                                                                       |                 |
+
+Y un comando, `upgrade`, para [actualizar el programa](#-actualizar).
+
+## 🚦 Estados de una descarga
+
+| Estado                          | Significado                                                         |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `↻ Comprobando`, `↻ Conectando` | Mira si ya tienes el archivo y pide su descarga a MediaFire         |
+| `↻ Reanudando`                  | Continúa una descarga que quedó a medias                            |
+| `↻ Reconectando`                | Se perdió la conexión y lo está reintentando                        |
+| `↻ Nueva versión`               | El archivo cambió en MediaFire y empieza de cero                    |
+| `↻ Reintentando`                | El hash no coincidió y lo descarga una vez más                      |
+| `✔ Verificado`                  | Descargado, con el mismo hash que en MediaFire                      |
+| `✔ Ya descargado`               | Ya lo tenías completo, así que se salta                             |
+| `⚠ Sin verificar`               | Descargado, pero MediaFire no proporcionó su hash                   |
+| `✖ Corrupto`                    | El hash tampoco coincidió al segundo intento, y el archivo se borró |
+| `✖ Fallido`                     | No se pudo descargar                                                |
+
+Al terminar, el programa muestra los enlaces que no se pudieron descargar. Con `-d` ves más datos de cada descarga:
+
+![Descarga con más detalles](assets/details.gif)
+
+## 🔄 Actualizar
+
+```bash
+./mediafiredl upgrade
+```
+
+Descarga la última versión, comprueba su SHA256 y reemplaza el programa. Si algo falla, te quedas con la versión que ya tenías.
+
+> Este comando existe desde la versión 0.7.0. Si tienes una anterior, repite la [instalación](#-instalación) una última vez.
+
+## 📦 Compilar desde el código
+
+Necesitas [Bun](https://bun.com/) 1.5.0 o superior:
+
+```bash
+git clone https://github.com/dapize/mediafiredl.git
 cd mediafiredl
 bun install
 bun run build
 ```
 
-La versión compilada de MediafireDL estará en la carpeta `bin/`.
+El programa compilado estará en la carpeta `bin/`. Para probar tus cambios sin compilar, usa `bun run start <enlace>`.
 
-## 💡 Contribuyendo
+## 💡 Ayuda y contribuciones
 
-1. Haz un fork al proyecto.
-2. Crea una rama para la nueva característica.
-3. Escribe la nueva característica.
-4. Escribe la prueba unitaria.
-5. Envía una solicitud de incorporación de cambios.
+¿Encontraste un error o quieres proponer algo? Cuéntalo en [GitHub Issues](https://github.com/dapize/mediafiredl/issues). Si es un error, incluye tu sistema, la versión (`./mediafiredl --version`) y el mensaje que aparece.
+
+¡Todas las pull requests son bienvenidas!
+
+1. Haz un fork del proyecto y crea una rama.
+2. Escribe el cambio y su prueba unitaria.
+3. Comprueba que todo pasa con `bun run test`, `bun run lint:check` y `bun run fm:check`.
+4. Envía la pull request.
 
 ## 💖 Donar
 
@@ -193,10 +322,6 @@ Si crees que este software es útil y te ahorra mucho trabajo, muchos costes y t
 
 <a href="https://www.buymeacoffee.com/danielpz" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Cómprame un café" height="41" width="174"></a>
 
-## 📫 Informes de errores y solicitudes de funciones
-
-Puedes ayudar informando errores, sugiriendo funciones, revisando especificaciones de funciones o simplemente compartiendo tu opinión. Usa [GitHub Issues](https://github.com/dapize/mediafiredl/issues) para todo eso. ¡Todas las solicitudes de incorporación de cambios son bienvenidas!
-
-## 🧾 License
+## 🧾 Licencia
 
 El código y la documentación se publican bajo la [licencia MIT](LICENSE).
