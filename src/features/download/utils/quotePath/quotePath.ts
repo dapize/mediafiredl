@@ -1,9 +1,9 @@
 import process from 'node:process';
 
-// The name of a file can have symbols that the terminal would run as a command. Inside single quotes, it does not run anything
+// Quotes the path to prevent the terminal from running its symbols as commands. Single quotes disable all of them
 export const quotePath = (filePath: string, platform: string = process.platform): string => {
 	if (platform !== 'win32') return `'${filePath.replaceAll("'", "'\\''")}'`;
-	// CMD only knows the double quotes, and PowerShell also takes the typographic ones as quotes
+	// CMD only supports double quotes, and PowerShell also supports the typographic ones
 	const isSafe = !/[$`“”„]/.test(filePath);
 	return isSafe ? `"${filePath}"` : `'${filePath.replace(/['‘’‚‛]/g, '$&$&')}'`;
 };

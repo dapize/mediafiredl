@@ -30,7 +30,6 @@ describe('FileTransfer', () => {
 	let baseUrl: string;
 	let ranges: (string | undefined)[];
 	let served: Buffer;
-	// What the server does with each request. The remaining ones are answered completely
 	let handlers: Handler[];
 	let statuses: (string | undefined)[];
 

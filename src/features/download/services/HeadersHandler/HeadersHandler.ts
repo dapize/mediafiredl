@@ -95,7 +95,6 @@ const validateCriticalHeaders = (headers: IHeaders): string[] => {
 };
 
 const mergeWithDefaults = (customHeaders: IHeaders): IHeaders => {
-	// Header names are case-insensitive: "user-agent" and "User-Agent" are the same header
 	const customNames = new Set(Object.keys(customHeaders).map((name) => name.toLowerCase()));
 	const defaults = Object.entries(downloadHeaders).filter(([name]) => !customNames.has(name.toLowerCase()));
 	return {

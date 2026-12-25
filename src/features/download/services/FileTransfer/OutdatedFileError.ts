@@ -1,4 +1,4 @@
-// The file on MediaFire is no longer the one that was being downloaded
+// Error for a file on MediaFire that differs from the one in the partial file
 export class OutdatedFileError extends Error {
 	constructor() {
 		super();

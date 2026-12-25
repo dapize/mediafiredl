@@ -33,7 +33,6 @@ describe('Upgrader', () => {
 	let binaryPath: string;
 	let upgrader: Upgrader;
 
-	// Message and hint of the error, without colors
 	const getError = async (action: () => unknown) => {
 		try {
 			await action();

@@ -42,7 +42,6 @@ export class ProgressBar {
 			update: (downloaded: number) => {
 				const elapsedTime = performance.now() - startTime;
 				const elapsedFormated = convertMsToTime(elapsedTime);
-				// The bytes of a previous download do not count for the speed of this one
 				const received = downloaded - previouslyDownloaded;
 				const speed = received > 0 ? received / (elapsedTime / 1000) : 0;
 				const etaFormated = speed > 0 ? convertMsToTime(((totalSize - downloaded) / speed) * 1000) : '--:--';

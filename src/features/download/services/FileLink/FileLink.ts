@@ -69,13 +69,12 @@ export class FileLink {
 		return await this.extractDetailsFromNoPremiumLink();
 	}
 
-	// The page only has the rounded size
 	public async getExactSize({ url, size }: ILinkDetails): Promise<number> {
 		const response = await fetch(url, { method: 'HEAD' });
 		return Number(response.headers.get('Content-Length')) || size;
 	}
 
-	// The API knows everything except the direct link, but it is optional: any of its failures results in null
+	// Info of the file from the API, which does not include the direct link. It is optional: any failure results in null
 	public async getFileInfo(): Promise<IFileInfo | null> {
 		const quickKey = getQuickKey(this.rawLink);
 		if (!quickKey) return null;

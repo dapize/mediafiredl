@@ -123,7 +123,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(customPath);
 			} catch (e) {
-				// El mock de process.exit siempre lanza un error
+				// The mock of process.exit always throws an error
 			}
 
 			expect(console.log).toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('HeadersHandler', () => {
 			try {
 				await HeadersHandler.exportDefaultHeaders(filePath);
 			} catch (_) {
-				// El mock de process.exit siempre lanza un error
+				// The mock of process.exit always throws an error
 			}
 
 			expect(console.log).toHaveBeenCalledWith(expect.stringContaining(i18n.__('messages.exportCancelled')));
@@ -234,7 +234,7 @@ Accept-Encoding: gzip, deflate`;
 		});
 
 		it('should exit if user declines to continue with warnings', async () => {
-			const content = `User-Agent: Test/1.0`; // Sin Accept-Encoding
+			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('decline.txt', content);
 
 			const { select } = await import('@inquirer/prompts');
@@ -300,7 +300,7 @@ Accept-Encoding: gzip, deflate`;
 		});
 
 		it('should clear console after warnings confirmation', async () => {
-			const content = `User-Agent: Test/1.0`; // Falta Accept-Encoding
+			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('clear.txt', content);
 
 			const { select } = await import('@inquirer/prompts');
@@ -518,7 +518,7 @@ Connection: keep-alive`;
 		});
 
 		it('should handle workflow with warnings and user confirmation', async () => {
-			const content = `User-Agent: WarningTest/1.0`; // Falta Accept-Encoding
+			const content = `User-Agent: WarningTest/1.0`;
 			const filePath = createTestFile('warning-flow.txt', content);
 
 			const { select } = await import('@inquirer/prompts');
@@ -528,7 +528,7 @@ Connection: keep-alive`;
 
 			expect(result).toBeDefined();
 			expect(result['User-Agent']).toBe('WarningTest/1.0');
-			// Valor procedente de los headers por defecto
+			// Value from the default headers
 			expect(result['Accept-Encoding']).toBe('identity');
 		});
 	});

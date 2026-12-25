@@ -10,7 +10,7 @@ import { getUniquePath } from '../../utils/getUniquePath';
 import { PartialFile } from '../PartialFile';
 import type { ILocalFile } from './LocalFiles.types';
 
-// Decides where each file is saved, according to what is already on disk. It never chooses the path of an existing file
+// Resolves the path of each file according to the content of the disk, without overwriting existing files
 export class LocalFiles {
 	private usedPaths: Set<string>;
 
@@ -47,7 +47,7 @@ export class LocalFiles {
 	private async findCompleteFile(wantedPath: string, info: IFileInfo): Promise<string | null> {
 		for (const copyPath of getCopyPaths(wantedPath)) {
 			const isSame = !this.usedPaths.has(copyPath) && (await this.isSameFile(copyPath, info));
-			// Another link can have taken it while its hash was being calculated
+			// Second check of the path, available to other links during the calculation of the hash
 			if (isSame && !this.usedPaths.has(copyPath)) return copyPath;
 		}
 		return null;

@@ -72,7 +72,7 @@ export class Upgrader {
 		});
 
 		await pipeline(response.body, progress, fs.createWriteStream(this.newBinaryPath)).catch((error: NodeJS.ErrnoException) => {
-			// The code of the timeouts is a number that says nothing
+			// Timeouts have a numeric code, less useful than their message
 			const reason = typeof error.code === 'string' ? error.code : error.message;
 			throw new UpgradeError(i18n.__('errors.interruptedUpgrade', { reason }), this.tryAgainHint());
 		});
@@ -88,7 +88,6 @@ export class Upgrader {
 		replaceBinary(this.binaryPath, this.newBinaryPath);
 	}
 
-	// Deletes the new binary when it was not installed
 	public discard(): void {
 		fs.rmSync(this.newBinaryPath, { force: true });
 	}

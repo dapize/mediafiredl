@@ -11,7 +11,6 @@ export interface IFileInfo {
 	hash: IFileHash | null;
 }
 
-// The file in the answers of the API, both alone and in the content of a folder
 export interface IApiFile {
 	filename?: string;
 	size?: string;

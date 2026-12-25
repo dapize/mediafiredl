@@ -59,7 +59,6 @@ export class FolderLink {
 		return folders.map((folder) => ({ link: `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}` }));
 	}
 
-	// The API returns at most 100 items per chunk
 	private async getContent<T extends keyof IFolderContent>(type: T, folderKey: string): Promise<IFolderContent[T]> {
 		const items: IFolderContent[T][number][] = [];
 		let chunk = 1;

@@ -86,7 +86,6 @@ export class Downloader extends Events {
 		}
 	}
 
-	// Partial files of the downloads that did not finish
 	public getPartialPaths(): string[] {
 		return [...this.partialPaths].filter((partialPath) => fs.existsSync(partialPath));
 	}
@@ -278,7 +277,6 @@ export class Downloader extends Events {
 		this.emit('completed', result);
 	}
 
-	// Renders the final state of the bars and gives the cursor back to the terminal
 	public stopProgress() {
 		const { multiBar } = this.progressBar;
 		if (!multiBar.isActive) return;

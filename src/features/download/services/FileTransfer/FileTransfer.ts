@@ -52,7 +52,6 @@ export class FileTransfer {
 		this.partialFile = config.partialFile ?? this.createPartialFile(config.filePath);
 	}
 
-	// When it fails, the partial file is kept to continue it later
 	public async run(): Promise<void> {
 		try {
 			const isIntact = (await this.download()) || (await this.downloadAgain());
@@ -83,7 +82,6 @@ export class FileTransfer {
 		return await this.complete();
 	}
 
-	// Returns false, without leaving the file on disk, when its hash is not the one that MediaFire has
 	private async complete(): Promise<boolean> {
 		await this.receiveAll();
 		if (this.hasher && this.hasher.digest('hex') !== this.metadata.hash?.value) {
@@ -140,7 +138,7 @@ export class FileTransfer {
 	private async receive(): Promise<void> {
 		const controller = new AbortController();
 		const response = await this.request(this.received ? `bytes=${this.received}-` : null, controller);
-		// It is already resumed. The status of a download that starts over is kept, because it explains why
+		// Clears only the resuming status: the one of a download that starts over shows its reason
 		if (this.received) this.progressBar.setStatus();
 		// The page only has the rounded size
 		if (!this.received) this.metadata.size = Number(response.headers.get('Content-Length')) || this.metadata.size;
@@ -156,11 +154,11 @@ export class FileTransfer {
 		await pipeline(chunks, ramBuffer, this.partialFile.createWriteStream(this.received));
 		if (lostConnection) throw lostConnection;
 		if (this.received < size) throw this.createLostConnection(new Error(i18n.__('errors.incompleteDownload')));
-		// The size is not known when the server does not send it
+		// Exact size when the response has no Content-Length
 		this.metadata.size = this.received;
 	}
 
-	// A lost connection ends the chunks instead of failing, so that the ones that are still in RAM get to the disk
+	// Ends without throwing when the connection is lost, to allow the writing of the chunks in RAM to the disk
 	private async *readChunks(
 		response: Response,
 		controller: AbortController,
@@ -221,7 +219,7 @@ export class FileTransfer {
 		return new RetryableError(i18n.__('errors.connectionLost', { reason }));
 	}
 
-	// An expired direct link redirects to a page, which is also a correct response
+	// Rules out the page of an expired direct link, which also has a correct status
 	private isFile({ status, url }: Response, range: string | null): boolean {
 		return status === (range ? 206 : 200) && !url.includes('/download_repair.php');
 	}

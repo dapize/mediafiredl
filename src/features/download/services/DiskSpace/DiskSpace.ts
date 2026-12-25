@@ -5,7 +5,6 @@ import { i18n } from '@i18n/i18n';
 import { formatBytes } from '../../utils/formatBytes';
 import type { IReservation } from './DiskSpace.types';
 
-// Counts as used the space that the downloads in progress still need
 export class DiskSpace {
 	private reservations: Set<IReservation>;
 
@@ -13,7 +12,6 @@ export class DiskSpace {
 		this.reservations = new Set();
 	}
 
-	// Fails when the pending bytes do not fit. Otherwise, returns the function that releases them
 	public reserve(folder: string, getPending: () => number): () => void {
 		const { dev: disk } = fs.statSync(folder);
 		const { bavail, bsize } = fs.statfsSync(folder);

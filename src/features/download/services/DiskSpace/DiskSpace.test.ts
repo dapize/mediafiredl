@@ -11,7 +11,6 @@ describe('DiskSpace', () => {
 	const getError = (missing: string) => i18n.__('errors.notEnoughSpace', { missing });
 	const realStats = fs.statfsSync(folder);
 
-	// 10 KiB
 	beforeEach(() => {
 		vi.spyOn(fs, 'statfsSync').mockReturnValue({ ...realStats, bavail: 10, bsize: 1024 });
 	});

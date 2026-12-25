@@ -23,7 +23,6 @@ export class PartialFile {
 		return new PartialFile(partialPath, metadata);
 	}
 
-	// Returns null when the file does not exist or is not a partial file
 	public static open(partialPath: string): PartialFile | null {
 		if (!fs.existsSync(partialPath)) return null;
 		const header = Buffer.alloc(headerSize);
@@ -49,7 +48,6 @@ export class PartialFile {
 		this.writeStart(serializeHeader(this.metadata));
 	}
 
-	// Without the bytes that the header replaces
 	public createReadStream(): fs.ReadStream {
 		return fs.createReadStream(this.path, { start: headerSize });
 	}
@@ -68,7 +66,7 @@ export class PartialFile {
 		try {
 			fs.renameSync(this.path, filePath);
 		} catch (error) {
-			// Windows does not allow it while another program has the file open, e.g. to copy it
+			// Restores the header after a failed rename, e.g. on Windows with the file open in another program
 			this.writeStart(serializeHeader(this.metadata));
 			throw error;
 		}

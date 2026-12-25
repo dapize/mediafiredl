@@ -2,7 +2,7 @@ import type { IPartialMetadata } from './partialFormat.types';
 
 export const partialExtension = '.mfdl';
 
-// The header takes the place of the first bytes of the real file, which are written when the download finishes
+// Size of the header, which replaces the first bytes of the real file until the end of the download
 export const headerSize = 4096;
 
 // The number is the version of the format
@@ -20,7 +20,7 @@ export const parseHeader = (header: Buffer): IPartialMetadata | null => {
 	try {
 		return JSON.parse(text.slice(signature.length, text.indexOf('\0')));
 	} catch (_err) {
-		// The disk got full while the header was being written
+		// Incomplete header, e.g. because of a full disk
 		return null;
 	}
 };

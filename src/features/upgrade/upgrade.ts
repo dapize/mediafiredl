@@ -24,7 +24,7 @@ export const upgrade = async (): Promise<void> => {
 	let activeSpinner: typeof search | null = null;
 	let isFinished = false;
 
-	// The spinners exit with the code 0 on Ctrl+C, so anything that ends before finishing is a cancellation
+	// Handles any early exit as a cancellation, because the spinners exit with the code 0 on Ctrl+C
 	process.once('exit', () => {
 		if (isFinished) return;
 		activeSpinner?.cancel(i18n.__('upgrade.cancelled'));

@@ -1,4 +1,4 @@
-// UTF-8 text that was read as Latin-1, e.g. "cafÃ©". Correct text is not valid UTF-8 when read this way
+// Repairs UTF-8 text decoded as Latin-1, e.g. "cafÃ©". The bytes of a correct text are not valid UTF-8, so it stays the same
 const fixEncoding = (text: string): string => {
 	if (/[\u0100-\uFFFF]/.test(text)) return text;
 	const bytes = Uint8Array.from(text, (char) => char.charCodeAt(0));

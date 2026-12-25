@@ -5,7 +5,7 @@ import type { IApiFile, IFileInfo } from './parseFileInfo.types';
 
 export const parseFileInfo = ({ filename, size, hash = '' }: IApiFile): IFileInfo | null => {
 	if (!filename || !size) return null;
-	// MediaFire uses SHA256, except for its oldest files, which only have the MD5
+	// SHA256, or MD5 in the oldest files of MediaFire
 	const algorithm = getHashAlgorithm(hash);
 	return {
 		fileName: sanitizeFileName(smartDecode(filename)),

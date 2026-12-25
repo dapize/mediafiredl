@@ -1,5 +1,5 @@
 import { getQuickKey } from '../getQuickKey';
 import { partialExtension } from '../partialFormat';
 
-// A link can also end with the extension, when someone uploads a partial file
+// Excludes the links to partial files uploaded to MediaFire, which have the same extension
 export const isPartialPath = (value: string): boolean => value.toLowerCase().endsWith(partialExtension) && !getQuickKey(value);

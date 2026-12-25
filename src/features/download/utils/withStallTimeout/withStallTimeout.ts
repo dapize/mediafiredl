@@ -1,4 +1,4 @@
-// A connection lost without being closed, e.g. when the Wi-Fi goes down, waits for data forever
+// Aborts an operation that exceeds the timeout, e.g. the endless wait for data of a connection lost without being closed
 export const withStallTimeout = async <T>(
 	operation: Promise<T>,
 	controller: AbortController,

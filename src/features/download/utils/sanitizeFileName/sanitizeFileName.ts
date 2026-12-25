@@ -2,7 +2,7 @@
 /** biome-ignore-all lint/complexity/noUselessEscapeInRegex: illegalRe escapes all its symbols, including the ones that do not need it inside brackets */
 import path from 'node:path';
 
-// The systems allow 255 bytes: the others are for the number of a repeated file and the extension of a partial one
+// Limit of 255 bytes of the file systems, minus 10 for the number of a repeated file and the extension of a partial one
 const maxLength = 245;
 
 const truncate = (sanitized: string): string => {

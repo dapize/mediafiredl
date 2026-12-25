@@ -10,6 +10,6 @@ export const removeOldBinary = (binaryPath: string): void => {
 	try {
 		fs.rmSync(`${binaryPath}.old`, { force: true });
 	} catch (_err) {
-		// It is still running: the next execution will delete it
+		// Binary still in use: its deletion is left to the next execution
 	}
 };
