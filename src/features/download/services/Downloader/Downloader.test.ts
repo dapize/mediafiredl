@@ -123,7 +123,12 @@ describe('Downloader', () => {
 				const { files, folders } = contents[folderKey];
 				const content = {
 					files: files.map((name) => ({ links: { normal_download: `https://www.mediafire.com/file/${name}` } })),
-					folders: folders.map((name) => ({ folderkey: name, name })),
+					folders: folders.map((name) => ({
+						folderkey: name,
+						name,
+						file_count: String(contents[name].files.length),
+						folder_count: String(contents[name].folders.length),
+					})),
 				};
 				return Response.json({ response: { folder_content: content } });
 			}) as Mock;
@@ -183,6 +188,46 @@ describe('Downloader', () => {
 			expect([...new Set(update.mock.calls.flat())]).toEqual(totals);
 			expect(finish).toHaveBeenCalledTimes(finishes);
 			vi.restoreAllMocks();
+		});
+
+		describe('Several folders at the same time', () => {
+			const link = 'https://www.mediafire.com/folder/wide/Pack';
+			const names = Array.from({ length: 20 }, (_, index) => `w${index + 1}`);
+
+			beforeEach(() => {
+				contents.wide = { files: [], folders: names };
+				names.forEach((name, index) => {
+					contents[name] = { files: [`${name}a`, `${name}b`], folders: [] };
+					delays[name] = 5 * (names.length - index);
+				});
+			});
+
+			it('Should scan up to 8 and keep the order When the last ones answer first', async () => {
+				const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+				let scans = 0;
+				let maxScans = 0;
+				globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+					if (new URL(url).searchParams.get('content_type') !== 'files') return answer(url, options);
+					scans += 1;
+					maxScans = Math.max(maxScans, scans);
+					const response = await answer(url, options);
+					scans -= 1;
+					return response;
+				}) as Mock;
+				const { downloadedFiles } = await download([link], { concurrencyLimit: 10 });
+				expect(downloadedFiles).toBe(40);
+				expect(maxScans).toBe(8);
+				expect([...startedFiles]).toEqual(names.flatMap((name) => [`${name}a`, `${name}b`]));
+			});
+
+			it('Should share the limit of requests and skip the empty content When it scans them', async () => {
+				const takes: Mock[] = [];
+				await download([link], { concurrencyLimit: 10 }, (downloader) => {
+					takes.push(vi.spyOn(downloader['requestLimiter'], 'take'));
+				});
+				// The files and the subfolders of the main folder, and only the files of its 20 subfolders
+				expect(takes[0]).toHaveBeenCalledTimes(22);
+			});
 		});
 
 		it('Should not show the scan When there are no folders', async () => {
@@ -306,7 +351,7 @@ describe('Downloader', () => {
 	it('Should not continue a partial file When it belongs to another link', async () => {
 		const cutLink = 'https://www.mediafire.com/file/cut';
 		await download([cutLink]);
-		// Another link whose file has the same name
+		// Redirects any link to the file of the first one, so that both have the same file name
 		globalThis.fetch = vi.fn((url: string, options: RequestInit = {}) => {
 			if (url.includes('/file/')) return fakeFetch(cutLink, options);
 			return options.method === 'HEAD' ? fakeFetch(url, options) : new Response(CONTENT);
@@ -555,7 +600,7 @@ describe('Downloader', () => {
 		const one = 'https://www.mediafire.com/file/one';
 		const two = 'https://www.mediafire.com/file/two';
 		const invalidSpeed = i18n.__('errors.invalidSpeed', { value: '2M/s' });
-		// Without waiting, to only check the speed of each download
+		// Skips the waits of the limiter, to only check the speed of each download
 		const watchSpeeds = () => vi.spyOn(SpeedLimiter.prototype, 'take').mockResolvedValue(Number.POSITIVE_INFINITY);
 
 		afterEach(() => {

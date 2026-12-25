@@ -14,7 +14,7 @@ import { isPartialPath } from '../../helpers/isPartialPath';
 import type { IFileInfo } from '../../helpers/parseFileInfo';
 import { partialExtension } from '../../helpers/partialFormat';
 import { splitLinkSpeed } from '../../helpers/splitLinkSpeed';
-import { type ICustomSingleBar, ProgressBar } from '../../ui/ProgressBar';
+import { type ICustomSingleBar, type IScanLine, ProgressBar } from '../../ui/ProgressBar';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import { formatBytes } from '../../utils/formatBytes';
 import { parseSpeed } from '../../utils/parseSpeed';
@@ -24,16 +24,22 @@ import { CorruptedFileError, FileTransfer } from '../FileTransfer';
 import { FolderLink } from '../FolderLink';
 import { type ILocalFile, LocalFiles } from '../LocalFiles';
 import { PartialFile } from '../PartialFile';
+import { RequestLimiter } from '../RequestLimiter';
 import { SpeedLimiter } from '../SpeedLimiter';
 import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types';
 
 export class Downloader extends Events {
+	private static readonly maxScans = 8;
+
 	private concurrencyLimit: number;
 	private progressBar: ProgressBar;
 	private linkQueue: ILinkQueue[];
 	private addedLinks: Set<string>;
 	private partialPaths: Set<string>;
 	private linksProcessing: Set<Promise<void>>;
+	private scanningFolders: Set<ILinkQueue>;
+	private scanLine: IScanLine | null;
+	private foundFiles: number;
 	private invalidLinks: Set<string>;
 	private failedLinks: Map<string, string>;
 	private downloadedFiles: number;
@@ -48,6 +54,7 @@ export class Downloader extends Events {
 	private currentHeaders: IHeaders;
 	private bufferSize: number;
 	private speedLimiter: SpeedLimiter;
+	private requestLimiter: RequestLimiter;
 	private retryDelay?: number;
 	private stallTimeout?: number;
 
@@ -61,6 +68,9 @@ export class Downloader extends Events {
 		this.addedLinks = new Set();
 		this.partialPaths = new Set();
 		this.linksProcessing = new Set();
+		this.scanningFolders = new Set();
+		this.scanLine = null;
+		this.foundFiles = 0;
 		this.invalidLinks = new Set();
 		this.failedLinks = new Map();
 		this.downloadedFiles = 0;
@@ -73,6 +83,7 @@ export class Downloader extends Events {
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
 		this.speedLimiter = new SpeedLimiter(config.maxSpeed ?? 0);
+		this.requestLimiter = new RequestLimiter();
 		this.retryDelay = config.retryDelay;
 		this.stallTimeout = config.stallTimeout;
 	}
@@ -117,35 +128,39 @@ export class Downloader extends Events {
 	}
 
 	public startProcessing() {
+		if (!this.inspect && this.getNextFolder()) this.scanLine = this.progressBar.addScan();
 		this.scanFolders();
 		this.processQueue();
 	}
 
-	// Scans the folders in order and apart from the downloads, which start with the first file found
-	private async scanFolders(): Promise<void> {
-		let folder = this.getNextFolder();
-		if (!folder) return;
-
-		const scanLine = this.inspect ? null : this.progressBar.addScan();
-		let files = 0;
-		while (folder) {
-			for await (const content of this.getFolderContent(folder)) {
-				files += content.filter((item) => !this.isFolder(item)).length;
-				scanLine?.update(files);
-				// Adds the content before its folder, which keeps the position in the queue until the end of its scan
-				this.linkQueue.splice(this.linkQueue.indexOf(folder), 0, ...content);
-				this.processQueue();
-			}
-			this.linkQueue.splice(this.linkQueue.indexOf(folder), 1);
-			this.processQueue();
-			folder = this.getNextFolder();
+	private scanFolders(): void {
+		while (this.scanningFolders.size < Downloader.maxScans) {
+			const folder = this.getNextFolder();
+			if (!folder) break;
+			this.scanningFolders.add(folder);
+			this.scanFolder(folder);
 		}
-		scanLine?.finish();
+		if (this.scanningFolders.size) return;
+		this.scanLine?.finish();
 		this.checkToCompleted();
 	}
 
+	private async scanFolder(folder: ILinkQueue): Promise<void> {
+		for await (const content of this.getFolderContent(folder)) {
+			this.foundFiles += content.filter((item) => !this.isFolder(item)).length;
+			this.scanLine?.update(this.foundFiles);
+			// Adds the content before its folder, which keeps the position in the queue until the end of its scan
+			this.linkQueue.splice(this.linkQueue.indexOf(folder), 0, ...content);
+			this.processQueue();
+		}
+		this.linkQueue.splice(this.linkQueue.indexOf(folder), 1);
+		this.scanningFolders.delete(folder);
+		this.processQueue();
+		this.scanFolders();
+	}
+
 	private getNextFolder(): ILinkQueue | undefined {
-		return this.linkQueue.find((item) => this.isFolder(item));
+		return this.linkQueue.find((item) => this.isFolder(item) && !this.scanningFolders.has(item));
 	}
 
 	// Excludes the folders with an invalid speed, as they are rejected like the rest of the links
@@ -314,9 +329,9 @@ export class Downloader extends Events {
 		return this.diskSpace.reserve(folder, () => size - (fs.statSync(partialPath, { throwIfNoEntry: false })?.size ?? 0));
 	}
 
-	private async *getFolderContent({ link, output, linkSpeed }: ILinkQueue): AsyncGenerator<ILinkQueue[], void> {
+	private async *getFolderContent({ link, output, linkSpeed, counts }: ILinkQueue): AsyncGenerator<ILinkQueue[], void> {
 		try {
-			const folderLink = new FolderLink(link);
+			const folderLink = new FolderLink(link, this.requestLimiter, counts);
 			const finalPath = path.resolve(output, folderLink.getFolderName());
 			for await (const items of folderLink.getItems()) {
 				yield this.getNewItems(

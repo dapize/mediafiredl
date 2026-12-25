@@ -45,6 +45,7 @@
 		"unknown": "An unknown error occurred.",
 		"extractDetails": "Could not extract download link or file name from",
 		"cloudflareBlocked": "Cloudflare blocked the request. Try again later or open the link in a browser",
+		"tooManyRequests": "MediaFire rejected the request because it received too many. Wait a few seconds and repeat the command",
 		"fetchPureLink": "Failed to fetch headers from pure link: {{{statusText}}}",
 		"failedDownload": "Failed to download {{{fileName}}}: {{{responseStatus}}} {{{responseStatusText}}}",
 		"notFoundHeadersFile": "Headers file not found",

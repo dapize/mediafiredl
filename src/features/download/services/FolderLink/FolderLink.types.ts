@@ -1,8 +1,12 @@
 import type { IApiFile, IFileInfo } from '../../helpers/parseFileInfo';
 
+// Number of files and subfolders of a folder, without the ones inside its subfolders
+export type IFolderCounts = Record<keyof IFolderContent, number>;
+
 export interface IFolderItem {
 	link: string;
 	info?: IFileInfo | null;
+	counts?: IFolderCounts;
 }
 
 export interface IMediaFireFile extends IApiFile {
@@ -14,6 +18,8 @@ export interface IMediaFireFile extends IApiFile {
 export interface IMediaFireFolder {
 	folderkey: string;
 	name: string;
+	file_count: string;
+	folder_count: string;
 }
 
 export interface IFolderContent {

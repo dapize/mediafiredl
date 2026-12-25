@@ -2,14 +2,22 @@ import { i18n } from '@i18n/i18n';
 
 import { parseFileInfo } from '../../helpers/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
-import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFolder } from './FolderLink.types';
+import type { RequestLimiter } from '../RequestLimiter';
+import type { IFolderContent, IFolderCounts, IFolderItem, IFolderResponse, IMediaFireFolder } from './FolderLink.types';
 
 export class FolderLink {
+	private static readonly maxRetries = 5;
+	private static readonly retryDelay = 3000;
+
 	private apiBaseUrl: string;
 	private link: string;
+	private requestLimiter: RequestLimiter;
+	private counts?: IFolderCounts;
 
-	constructor(link: string) {
+	constructor(link: string, requestLimiter: RequestLimiter, counts?: IFolderCounts) {
 		this.link = link;
+		this.requestLimiter = requestLimiter;
+		this.counts = counts;
 		this.apiBaseUrl = 'https://www.mediafire.com/api/1.4/folder/get_content.php';
 	}
 
@@ -61,19 +69,34 @@ export class FolderLink {
 	private async getFoldersFromFolder(folderKey: string): Promise<IFolderItem[]> {
 		const folders: IMediaFireFolder[] = [];
 		for await (const chunk of this.getContent('folders', folderKey)) folders.push(...chunk);
-		return folders.map((folder) => ({ link: `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}` }));
+		return folders.map((folder) => ({
+			link: `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}`,
+			counts: { files: Number(folder.file_count), folders: Number(folder.folder_count) },
+		}));
 	}
 
 	private async *getContent<T extends keyof IFolderContent>(type: T, folderKey: string): AsyncGenerator<IFolderContent[T], void> {
+		if (this.counts?.[type] === 0) return;
 		let chunk = 1;
 		let hasMore = true;
 		while (hasMore) {
-			const params = this.generateSearchParams(type, folderKey, chunk).toString();
-			const { response } = (await (await fetch(`${this.apiBaseUrl}?${params}`)).json()) as IFolderResponse;
+			const { response } = await this.request(this.generateSearchParams(type, folderKey, chunk));
 			if (response.result === 'Error') throw new Error(response.message);
 			yield response.folder_content[type];
 			hasMore = response.folder_content.more_chunks === 'yes';
 			chunk += 1;
+		}
+	}
+
+	// Repeats the requests that MediaFire rejects for being too many, as its limit also counts the ones of the previous commands
+	private async request(params: URLSearchParams): Promise<IFolderResponse> {
+		for (let retries = 0; ; retries++) {
+			await this.requestLimiter.take();
+			const response = await fetch(`${this.apiBaseUrl}?${params}`);
+			if (response.status !== 429) return (await response.json()) as IFolderResponse;
+			await response.body?.cancel();
+			if (retries === FolderLink.maxRetries) throw new Error(i18n.__('errors.tooManyRequests'));
+			this.requestLimiter.pause(FolderLink.retryDelay);
 		}
 	}
 }

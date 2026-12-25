@@ -45,6 +45,7 @@
 		"unknown": "Se produjo un error desconocido.",
 		"extractDetails": "No se pudo extraer el enlace de descarga o el nombre del archivo desde",
 		"cloudflareBlocked": "Cloudflare bloqueó la petición. Inténtalo más tarde o abre el enlace en un navegador",
+		"tooManyRequests": "MediaFire ha rechazado la petición por recibir demasiadas. Espera unos segundos y repite la orden",
 		"fetchPureLink": "No se pudieron obtener los encabezados del enlace puro: {{{statusText}}}",
 		"failedDownload": "No se pudo descargar {{{fileName}}}: {{{responseStatus}}} {{{responseStatusText}}}",
 		"notFoundHeadersFile": "Archivo de encabezados no encontrado",
