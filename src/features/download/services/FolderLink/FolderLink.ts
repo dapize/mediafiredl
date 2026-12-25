@@ -2,7 +2,7 @@ import { i18n } from '@i18n/i18n';
 
 import { parseFileInfo } from '../../helpers/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
-import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types';
+import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFolder } from './FolderLink.types';
 
 export class FolderLink {
 	private apiBaseUrl: string;
@@ -13,11 +13,14 @@ export class FolderLink {
 		this.apiBaseUrl = 'https://www.mediafire.com/api/1.4/folder/get_content.php';
 	}
 
-	public async getItems(): Promise<IFolderItem[]> {
+	// Gives the first files without waiting for the rest, as the API returns up to 100 in each request
+	public async *getItems(): AsyncGenerator<IFolderItem[], void> {
 		const folderKey = this.getFolderKey();
-		const files = await this.getFilesFromFolder(folderKey);
-		const folders = await this.getFoldersFromFolder(folderKey);
-		return [...files, ...folders];
+		const files = this.getFilesFromFolder(folderKey);
+		const [firstFiles, folders] = await Promise.all([files.next(), this.getFoldersFromFolder(folderKey)]);
+		if (firstFiles.value) yield firstFiles.value;
+		yield* files;
+		yield folders;
 	}
 
 	public getFolderName(): string {
@@ -49,28 +52,28 @@ export class FolderLink {
 		return sanitizeFileName(name.replace(/[+_]/g, ' ')).trim();
 	}
 
-	private async getFilesFromFolder(folderKey: string): Promise<IFolderItem[]> {
-		const files: IMediaFireFile[] = await this.getContent('files', folderKey);
-		return files.map((file) => ({ link: decodeURI(file.links.normal_download), info: parseFileInfo(file) }));
+	private async *getFilesFromFolder(folderKey: string): AsyncGenerator<IFolderItem[], void> {
+		for await (const files of this.getContent('files', folderKey)) {
+			yield files.map((file) => ({ link: decodeURI(file.links.normal_download), info: parseFileInfo(file) }));
+		}
 	}
 
 	private async getFoldersFromFolder(folderKey: string): Promise<IFolderItem[]> {
-		const folders: IMediaFireFolder[] = await this.getContent('folders', folderKey);
+		const folders: IMediaFireFolder[] = [];
+		for await (const chunk of this.getContent('folders', folderKey)) folders.push(...chunk);
 		return folders.map((folder) => ({ link: `https://www.mediafire.com/folder/${folder.folderkey}/${encodeURIComponent(folder.name)}` }));
 	}
 
-	private async getContent<T extends keyof IFolderContent>(type: T, folderKey: string): Promise<IFolderContent[T]> {
-		const items: IFolderContent[T][number][] = [];
+	private async *getContent<T extends keyof IFolderContent>(type: T, folderKey: string): AsyncGenerator<IFolderContent[T], void> {
 		let chunk = 1;
 		let hasMore = true;
 		while (hasMore) {
 			const params = this.generateSearchParams(type, folderKey, chunk).toString();
 			const { response } = (await (await fetch(`${this.apiBaseUrl}?${params}`)).json()) as IFolderResponse;
 			if (response.result === 'Error') throw new Error(response.message);
-			items.push(...response.folder_content[type]);
+			yield response.folder_content[type];
 			hasMore = response.folder_content.more_chunks === 'yes';
 			chunk += 1;
 		}
-		return items as IFolderContent[T];
 	}
 }

@@ -1,5 +1,3 @@
-import { getRandomInt } from '../getRandomInt';
-
 const platforms = [
 	'Windows NT 10.0; Win64; x64',
 	'Windows NT 10.0; WOW64',
@@ -12,6 +10,8 @@ const platforms = [
 	'X11; Ubuntu; Linux x86_64',
 ];
 
+const getRandomInt = (min: number, max: number): number => Math.floor(Math.random() * (max - min + 1)) + min;
+
 const getFirefox = (): string => `Firefox/${getRandomInt(95, 115)}.0`;
 
 const getEdge = (): string => {
@@ -20,7 +20,7 @@ const getEdge = (): string => {
 	return `${chrome} Edg/${version}.0.${getRandomInt(1000, 1500)}.${getRandomInt(10, 99)}`;
 };
 
-// Without Chrome and Safari: Cloudflare blocks their user agents when the request does not come from the real browser
+// Excludes Chrome and Safari, as Cloudflare blocks their user agents when the request does not come from the real browser
 const browsers = [getFirefox, getEdge];
 
 export const getRandomUserAgent = (): string => {

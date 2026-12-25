@@ -96,6 +96,158 @@ describe('Downloader', () => {
 		expect(fs.statSync(path.join(output, 'Pack', 'slow.bin')).size).toBe(FILE_SIZE);
 	});
 
+	describe('Order of the folders', () => {
+		const root = 'https://www.mediafire.com/folder/root/Pack';
+		const contents: Record<string, { files: string[]; folders: string[] }> = {
+			root: { files: ['root1'], folders: ['a', 'b', 'c'] },
+			a: { files: ['a1', 'a2'], folders: ['nested'] },
+			nested: { files: ['nested1'], folders: [] },
+			b: { files: ['b1'], folders: [] },
+			c: { files: ['c1'], folders: [] },
+		};
+		const orderedFiles = ['root1', 'a1', 'a2', 'nested1', 'b1', 'c1'];
+		let delays: Record<string, number>;
+		let startedFiles: Set<string>;
+
+		beforeEach(() => {
+			delays = {};
+			startedFiles = new Set();
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				const { searchParams } = new URL(url);
+				const quickKey = searchParams.get('quick_key');
+				if (quickKey) startedFiles.add(quickKey);
+				const folderKey = searchParams.get('folder_key');
+				if (!folderKey) return fakeFetch(url, options);
+				await wait(delays[folderKey] ?? 1);
+				if (delays[folderKey] === 0) throw new Error('connection lost');
+				const { files, folders } = contents[folderKey];
+				const content = {
+					files: files.map((name) => ({ links: { normal_download: `https://www.mediafire.com/file/${name}` } })),
+					folders: folders.map((name) => ({ folderkey: name, name })),
+				};
+				return Response.json({ response: { folder_content: content } });
+			}) as Mock;
+		});
+
+		it.each([
+			[1, {}],
+			[2, { a: 40 }],
+			[7, { a: 40, b: 20 }],
+			[7, { nested: 40 }],
+		])(
+			'Should start the files in the order of the folder When there are %i downloads and the delays are %j',
+			async (concurrencyLimit, times) => {
+				delays = times;
+				const { downloadedFiles } = await download([root, 'https://www.mediafire.com/file/last'], { concurrencyLimit });
+				expect(downloadedFiles).toBe(7);
+				expect([...startedFiles]).toEqual([...orderedFiles, 'last']);
+			},
+		);
+
+		it('Should scan all the folders during the first download When there is only one at a time', async () => {
+			const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+			const scannedFolders = new Set<string>();
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				const folderKey = new URL(url).searchParams.get('folder_key');
+				if (folderKey) scannedFolders.add(folderKey);
+				// Leaves the first download without data until the request of the last folder
+				if (url.includes('download1')) await vi.waitUntil(() => scannedFolders.has('c'));
+				return answer(url, options);
+			}) as Mock;
+			expect((await download([root], { concurrencyLimit: 1 })).downloadedFiles).toBe(6);
+		});
+
+		it('Should start the first file When the rest of the folders are still being scanned', async () => {
+			delays = { a: 100 };
+			const filesDuringScan: string[][] = [];
+			const { downloadedFiles } = await download([root], { concurrencyLimit: 1 }, (downloader) => {
+				vi.spyOn(downloader['progressBar'], 'addScan').mockReturnValue({
+					update: () => filesDuringScan.push([...startedFiles]),
+					finish: () => {},
+				});
+			});
+			expect(downloadedFiles).toBe(6);
+			expect(filesDuringScan[1]).toContain('root1');
+		});
+
+		it.each([
+			[false, [1, 3, 4, 5, 6], 1],
+			[true, [], 0],
+		])('Should show the total of files found until the end of the scan When the inspection is %s', async (inspect, totals, finishes) => {
+			vi.spyOn(console, 'log').mockImplementation(() => {});
+			const update = vi.fn();
+			const finish = vi.fn();
+			await download([root], { inspect }, (downloader) => {
+				vi.spyOn(downloader['progressBar'], 'addScan').mockReturnValue({ update, finish });
+			});
+			expect([...new Set(update.mock.calls.flat())]).toEqual(totals);
+			expect(finish).toHaveBeenCalledTimes(finishes);
+			vi.restoreAllMocks();
+		});
+
+		it('Should not show the scan When there are no folders', async () => {
+			const spies: Mock[] = [];
+			await download(['https://www.mediafire.com/file/one'], {}, (downloader) => {
+				spies.push(vi.spyOn(downloader['progressBar'], 'addScan'));
+			});
+			expect(spies[0]).not.toHaveBeenCalled();
+		});
+
+		describe('Folder with several requests', () => {
+			const link = 'https://www.mediafire.com/folder/many/Pack';
+			let getSecondFiles: () => Promise<string[]>;
+
+			beforeEach(() => {
+				contents.many = { files: [], folders: [] };
+				const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+				globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+					const { searchParams } = new URL(url);
+					if (searchParams.get('content_type') !== 'files') return answer(url, options);
+					const isFirst = searchParams.get('chunk') === '1';
+					const names = isFirst ? ['many1'] : await getSecondFiles();
+					const files = names.map((name) => ({ links: { normal_download: `https://www.mediafire.com/file/${name}` } }));
+					return Response.json({ response: { folder_content: { files, more_chunks: isFirst ? 'yes' : 'no' } } });
+				}) as Mock;
+			});
+
+			it('Should start the first file When the rest are still being scanned', async () => {
+				getSecondFiles = async () => {
+					await vi.waitUntil(() => startedFiles.has('many1'));
+					return ['many2'];
+				};
+				const { downloadedFiles, failedLinks } = await download([link]);
+				expect({ downloadedFiles, failed: [...failedLinks] }).toEqual({ downloadedFiles: 2, failed: [] });
+				expect([...startedFiles]).toEqual(['many1', 'many2']);
+			});
+
+			it('Should download the files found and report the folder When the next request fails', async () => {
+				getSecondFiles = () => Promise.reject(new Error('connection lost'));
+				const { downloadedFiles, failedLinks } = await download([link]);
+				expect({ downloadedFiles, failed: [...failedLinks] }).toEqual({ downloadedFiles: 1, failed: [[link, 'connection lost']] });
+			});
+		});
+
+		it('Should finish When the folder is empty', async () => {
+			contents.empty = { files: [], folders: [] };
+			const { downloadedFiles, failedLinks } = await download(['https://www.mediafire.com/folder/empty/Pack']);
+			expect({ downloadedFiles, failed: failedLinks.size }).toEqual({ downloadedFiles: 0, failed: 0 });
+		});
+
+		it('Should reject the folder When its speed has a wrong format', async () => {
+			const { downloadedFiles, failedLinks } = await download([`${root} 2M/s`, 'https://www.mediafire.com/file/last']);
+			expect(downloadedFiles).toBe(1);
+			expect([...failedLinks]).toEqual([[root, i18n.__('errors.invalidSpeed', { value: '2M/s' })]]);
+		});
+
+		it('Should continue with the next folders When one of them fails', async () => {
+			delays = { a: 0, b: 20 };
+			const { downloadedFiles, failedLinks } = await download([root], { concurrencyLimit: 7 });
+			expect(downloadedFiles).toBe(3);
+			expect([...failedLinks.values()]).toEqual(['connection lost']);
+			expect([...startedFiles]).toEqual(['root1', 'b1', 'c1']);
+		});
+	});
+
 	it('Should download the other links When one of them fails', async () => {
 		const brokenLink = 'https://www.mediafire.com/file/broken';
 		const { downloadedFiles, failedLinks } = await download([

@@ -8,6 +8,7 @@ import { i18n } from '@i18n/i18n';
 
 import { getLinkId } from '../../helpers/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../helpers/headers';
+import { isFolderLink } from '../../helpers/isFolderLink';
 import { isMediafireLink } from '../../helpers/isMediafireLink';
 import { isPartialPath } from '../../helpers/isPartialPath';
 import type { IFileInfo } from '../../helpers/parseFileInfo';
@@ -29,7 +30,7 @@ import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueu
 export class Downloader extends Events {
 	private concurrencyLimit: number;
 	private progressBar: ProgressBar;
-	private linkQueue: Set<ILinkQueue>;
+	private linkQueue: ILinkQueue[];
 	private addedLinks: Set<string>;
 	private partialPaths: Set<string>;
 	private linksProcessing: Set<Promise<void>>;
@@ -56,7 +57,7 @@ export class Downloader extends Events {
 		this.progressBar = new ProgressBar({ details: config.details });
 		this.beautify = config.beautify || false;
 		this.inspect = config.inspect || false;
-		this.linkQueue = new Set();
+		this.linkQueue = [];
 		this.addedLinks = new Set();
 		this.partialPaths = new Set();
 		this.linksProcessing = new Set();
@@ -80,16 +81,16 @@ export class Downloader extends Events {
 		this.currentHeaders = headers;
 	}
 
-	// Adds links and paths of partial files, each one with an optional speed after it
 	public addLinks(entries: string[], output: string) {
 		for (const entry of entries) {
 			const { link, speed } = splitLinkSpeed(entry);
 			const speedOptions = this.getSpeedOptions(speed);
 			const partialFile = isPartialPath(link) ? PartialFile.open(path.resolve(link)) : null;
 			if (partialFile && isMediafireLink(partialFile.metadata.link)) {
-				this.addItems([{ link: partialFile.metadata.link, partialFile, ...speedOptions }], path.dirname(partialFile.path));
+				const item = { link: partialFile.metadata.link, partialFile, ...speedOptions };
+				this.linkQueue.push(...this.getNewItems([item], path.dirname(partialFile.path)));
 			} else {
-				this.addItems([{ link, ...speedOptions }], output);
+				this.linkQueue.push(...this.getNewItems([{ link, ...speedOptions }], output));
 			}
 		}
 	}
@@ -104,47 +105,83 @@ export class Downloader extends Events {
 		return maxSpeed ? { linkSpeed: { maxSpeed } } : {};
 	}
 
-	private addItems(items: IQueueItem[], output: string) {
+	private getNewItems(items: IQueueItem[], output: string): ILinkQueue[] {
+		const newItems: ILinkQueue[] = [];
 		for (const item of items) {
 			const id = `${output}|${getLinkId(item.link)}`;
 			if (this.addedLinks.has(id)) continue;
 			this.addedLinks.add(id);
-			this.linkQueue.add({ ...item, output });
+			newItems.push({ ...item, output });
 		}
+		return newItems;
 	}
 
 	public startProcessing() {
-		while (this.checkIfContinueDownloading()) {
-			this.processLinks();
+		this.scanFolders();
+		this.processQueue();
+	}
+
+	// Scans the folders in order and apart from the downloads, which start with the first file found
+	private async scanFolders(): Promise<void> {
+		let folder = this.getNextFolder();
+		if (!folder) return;
+
+		const scanLine = this.inspect ? null : this.progressBar.addScan();
+		let files = 0;
+		while (folder) {
+			for await (const content of this.getFolderContent(folder)) {
+				files += content.filter((item) => !this.isFolder(item)).length;
+				scanLine?.update(files);
+				// Adds the content before its folder, which keeps the position in the queue until the end of its scan
+				this.linkQueue.splice(this.linkQueue.indexOf(folder), 0, ...content);
+				this.processQueue();
+			}
+			this.linkQueue.splice(this.linkQueue.indexOf(folder), 1);
+			this.processQueue();
+			folder = this.getNextFolder();
+		}
+		scanLine?.finish();
+		this.checkToCompleted();
+	}
+
+	private getNextFolder(): ILinkQueue | undefined {
+		return this.linkQueue.find((item) => this.isFolder(item));
+	}
+
+	// Excludes the folders with an invalid speed, as they are rejected like the rest of the links
+	private isFolder({ link, invalidSpeed }: ILinkQueue): boolean {
+		return isFolderLink(link) && !invalidSpeed;
+	}
+
+	private processQueue() {
+		while (this.linksProcessing.size < this.concurrencyLimit) {
+			const [nextItem] = this.linkQueue;
+			// Keeps the files after a folder in the queue until its scan, so that a repeated command continues at the same point
+			if (!nextItem || this.isFolder(nextItem)) return;
+			this.linkQueue.shift();
+			this.processItem(nextItem);
 		}
 	}
 
-	private checkIfContinueDownloading(): boolean {
-		return Boolean(this.linkQueue.size && this.linksProcessing.size < this.concurrencyLimit);
-	}
-
-	private processLinks() {
-		const [firstLink] = this.linkQueue;
-		this.linkQueue.delete(firstLink);
-		const { link } = firstLink;
-
-		const processorPromise = this.processLink(firstLink)
-			.catch((error: unknown) => {
-				this.failedLinks.set(link, error instanceof Error ? error.message : String(error));
-			})
+	private processItem(item: ILinkQueue) {
+		const processorPromise = this.processLink(item)
+			.catch((error: unknown) => this.addFailedLink(item.link, error))
 			.finally(() => {
 				this.linksProcessing.delete(processorPromise);
-				this.startProcessing();
+				this.processQueue();
 				this.checkToCompleted();
 			});
 		this.linksProcessing.add(processorPromise);
+	}
+
+	private addFailedLink(link: string, error: unknown) {
+		this.failedLinks.set(link, error instanceof Error ? error.message : String(error));
 	}
 
 	private async processLink(item: ILinkQueue): Promise<void> {
 		if (item.invalidSpeed) throw new Error(i18n.__('errors.invalidSpeed', { value: item.invalidSpeed }));
 		// Rejects the paths of invalid partial files, as the valid ones are in the queue with their link
 		if (isPartialPath(item.link)) throw new Error(i18n.__('errors.invalidPartial'));
-		if (item.link.includes('/folder/')) return await this.extractFolderLinks(item);
 		return await this.processFileLink(item);
 	}
 
@@ -277,19 +314,23 @@ export class Downloader extends Events {
 		return this.diskSpace.reserve(folder, () => size - (fs.statSync(partialPath, { throwIfNoEntry: false })?.size ?? 0));
 	}
 
-	private async extractFolderLinks({ link, output, linkSpeed }: ILinkQueue): Promise<void> {
-		const folderLink = new FolderLink(link);
-		const items = await folderLink.getItems();
-		const folderName = folderLink.getFolderName();
-		const finalPath = path.resolve(output, folderName);
-		this.addItems(
-			items.map((item) => ({ ...item, linkSpeed })),
-			finalPath,
-		);
+	private async *getFolderContent({ link, output, linkSpeed }: ILinkQueue): AsyncGenerator<ILinkQueue[], void> {
+		try {
+			const folderLink = new FolderLink(link);
+			const finalPath = path.resolve(output, folderLink.getFolderName());
+			for await (const items of folderLink.getItems()) {
+				yield this.getNewItems(
+					items.map((item) => ({ ...item, linkSpeed })),
+					finalPath,
+				);
+			}
+		} catch (error) {
+			this.addFailedLink(link, error);
+		}
 	}
 
 	private checkToCompleted() {
-		if (this.linksProcessing.size) return;
+		if (this.linksProcessing.size || this.linkQueue.length) return;
 		this.stopProgress();
 		const result: IDownloaderResult = {
 			downloadedFiles: this.downloadedFiles,

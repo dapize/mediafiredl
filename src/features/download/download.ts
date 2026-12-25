@@ -6,7 +6,9 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
+import { isFolderLink } from './helpers/isFolderLink';
 import { readLinksFromFile } from './helpers/readLinksFromFile';
+import { splitLinkSpeed } from './helpers/splitLinkSpeed';
 import { Downloader, type IDownloaderResult } from './services/Downloader';
 import { HeadersHandler } from './services/HeadersHandler';
 import { renderContinueHint } from './ui/renderContinueHint';
@@ -81,6 +83,12 @@ export const download = async (
 			if (finalHeaders) downloader.setCustomHeaders(finalHeaders);
 		}
 
+		const isSingleFile = !inputFile && links.length === 1 && !isFolderLink(splitLinkSpeed(links[0]).link);
+		const showContinueHint = ([partialPath]: string[]) => {
+			const singleFile = isSingleFile ? { entry: links[0], partialPath } : undefined;
+			console.log(`\n${renderContinueHint(process.argv.slice(2), singleFile)}`);
+		};
+
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
 		downloader.on('completed', (result: IDownloaderResult) => {
@@ -107,14 +115,15 @@ export const download = async (
 				const failedList = [...failedLinks].map(([link, reason]) => `${link}\n  ${reason}`);
 				console.error(`\n${failedTitle}:\n${failedList.join('\n')}`);
 			}
-			if (partialPaths.length) console.log(`\n${renderContinueHint(partialPaths)}`);
+			if (partialPaths.length) showContinueHint(partialPaths);
 			process.exit(failedLinks.size ? 1 : 0);
 		});
 		process.once('SIGINT', () => {
 			downloader.stopProgress();
 			console.log(i18n.__('messages.operationCancelled'));
 			const partialPaths = downloader.getPartialPaths();
-			if (partialPaths.length) console.log(`\n${renderContinueHint(partialPaths)}`);
+			// Includes the folders and lists without partial files, as they still have files to download
+			if (partialPaths.length || !(isSingleFile || inspect)) showContinueHint(partialPaths);
 			process.exit(130);
 		});
 	} catch (error) {

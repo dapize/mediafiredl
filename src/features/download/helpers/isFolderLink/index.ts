@@ -1,0 +1,1 @@
+export { isFolderLink } from './isFolderLink';

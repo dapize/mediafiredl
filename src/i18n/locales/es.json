@@ -85,12 +85,17 @@
 		"headersExportedTo": "Encabezados predeterminados exportados en",
 		"exportedHeaders": "Ahora puedes editar este archivo y usarlo con",
 		"softwareUseful": "Por favor, si ves que este software te resulta útil, déjame una estrella en Github",
+		"scanningFolder": "Escaneando la carpeta…",
 		"operationCancelled": "Operación cancelada por el usuario (Ctrl+C)",
 		"exportCancelled": "¡Exportación cancelada!"
 	},
 	"integrityVerified": {
 		"one": "Integridad verificada: {{{verified}}} de %s archivo",
 		"other": "Integridad verificada: {{{verified}}} de %s archivos"
+	},
+	"foundFiles": {
+		"one": "%s archivo",
+		"other": "%s archivos"
 	},
 	"alreadyDownloaded": {
 		"one": "Ya estaba descargado: %s archivo",
@@ -115,6 +120,7 @@
 	},
 	"hints": {
 		"continue": "Para continuar lo que quedó a medias, repite la misma orden o usa:",
+		"repeat": "Para continuar lo que quedó a medias, repite la misma orden:",
 		"downloadIt": "Descárgalo desde:",
 		"tryAgain": "Prueba de nuevo:",
 		"tryAgainAt": "Prueba de nuevo a las {{{time}}}",

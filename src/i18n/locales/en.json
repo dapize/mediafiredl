@@ -85,12 +85,17 @@
 		"headersExportedTo": "Default headers exported to",
 		"exportedHeaders": "You can now edit this file and use it with",
 		"softwareUseful": "Please, if you find this software useful, leave me a star on GitHub",
+		"scanningFolder": "Scanning the folder…",
 		"operationCancelled": "Operation cancelled by the user (Ctrl+C)",
 		"exportCancelled": "Export canceled!"
 	},
 	"integrityVerified": {
 		"one": "Integrity verified: {{{verified}}} of %s file",
 		"other": "Integrity verified: {{{verified}}} of %s files"
+	},
+	"foundFiles": {
+		"one": "%s file",
+		"other": "%s files"
 	},
 	"alreadyDownloaded": {
 		"one": "Already downloaded: %s file",
@@ -115,6 +120,7 @@
 	},
 	"hints": {
 		"continue": "To continue the unfinished downloads, run the same command again or use:",
+		"repeat": "To continue the unfinished downloads, run the same command again:",
 		"downloadIt": "Download it from:",
 		"tryAgain": "Try again:",
 		"tryAgainAt": "Try again at {{{time}}}",

@@ -8,7 +8,7 @@ import { i18n } from '@i18n/i18n';
 import { convertMsToTime } from '../../utils/convertMsToTime';
 import { formatBytes } from '../../utils/formatBytes';
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
-import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig } from './ProgressBar.types';
+import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig, IScanLine } from './ProgressBar.types';
 
 export class ProgressBar {
 	private static readonly activeStatuses: FileStatus[] = ['checking', 'resuming', 'reconnecting', 'changed', 'retrying'];
@@ -95,6 +95,29 @@ export class ProgressBar {
 		};
 		this.activeBars.add(bar);
 		return bar;
+	}
+
+	// Shows the number of files found in the folders, until the end of their scan
+	public addScan(): IScanLine {
+		let files = 0;
+		const format: Options['format'] = () => {
+			const text = i18n.__('messages.scanningFolder');
+			return chalk.cyanBright(files ? `↻ ${text} ${i18n.__n('foundFiles', files)}` : `↻ ${text}`);
+		};
+		const line = this.multiBar.create(1, 0, undefined, { format });
+		// Draws the line without the initial delay of the bars
+		if (this.multiBar.isActive) this.multiBar.update();
+		return {
+			update: (newFiles: number) => {
+				files = newFiles;
+			},
+			finish: () => {
+				if (!this.multiBar.isActive) return;
+				// Clears the line without bars too, as "remove" only clears the rows below the remaining ones
+				this.multiBar.log('');
+				this.multiBar.remove(line);
+			},
+		};
 	}
 
 	public stop() {

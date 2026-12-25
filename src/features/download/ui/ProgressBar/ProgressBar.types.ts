@@ -19,6 +19,11 @@ export interface IPayloadFormatBar {
 	algorithm?: HashAlgorithm;
 }
 
+export interface IScanLine {
+	update: (files: number) => void;
+	finish: () => void;
+}
+
 export interface ICustomSingleBar {
 	completed: () => void;
 	update: (downloaded: number) => void;

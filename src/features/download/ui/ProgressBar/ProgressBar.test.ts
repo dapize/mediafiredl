@@ -275,9 +275,54 @@ describe('ProgressBar', () => {
 			expect(progressBar.multiBar.isActive).toBe(false);
 		});
 
+		describe('Scan of the folders', () => {
+			const scanning = `↻ ${i18n.__('messages.scanningFolder')}`;
+			const activeBar = 'active.txt [--------------------] 0% [0.00 Bytes/s] [ETA: --:--]';
+
+			it('Should show the files found above the bars and leave no trace When the scan finishes', () => {
+				const progressBar = new ProgressBar({});
+				const scanLine = progressBar.addScan();
+				expect(getLines()).toEqual([scanning]);
+
+				for (const files of [1, 34]) {
+					scanLine.update(files);
+					progressBar.multiBar.update();
+					expect(getLines()).toEqual([`${scanning} ${i18n.__n('foundFiles', files)}`]);
+				}
+
+				const [finished, active] = ['finished.txt', 'active.txt'].map((name) => progressBar.addFile(name, mebibyte));
+				active.update(0);
+				finished.completed();
+				finished.setStatus('skipped');
+				finished.finish();
+				const finishedLine = `finished.txt [####################] 100% ✔ ${i18n.__('status.skipped')}`;
+				expect(getLines()).toEqual([finishedLine, `${scanning} ${i18n.__n('foundFiles', 34)}`, activeBar]);
+
+				scanLine.finish();
+				expect(getLines()).toEqual([finishedLine, activeBar]);
+				progressBar.stop();
+			});
+
+			it('Should leave no trace When the scan finishes without any bar', () => {
+				const progressBar = new ProgressBar({});
+				progressBar.addScan().finish();
+				expect(getLines()).toEqual([]);
+				progressBar.stop();
+			});
+
+			it('Should leave no trace When it is stopped during the scan', () => {
+				const progressBar = new ProgressBar({});
+				progressBar.addScan();
+				progressBar.addFile('active.txt', mebibyte).update(0);
+				progressBar.stop();
+				expect(getLines()).toEqual([activeBar]);
+			});
+		});
+
 		it('Should not write anything When the output is not a terminal', () => {
 			setTerminal(false);
 			const progressBar = new ProgressBar({});
+			progressBar.addScan().finish();
 			const [finished] = ['finished.txt', 'active.txt'].map((name) => progressBar.addFile(name, mebibyte));
 			finished.completed();
 			finished.finish();

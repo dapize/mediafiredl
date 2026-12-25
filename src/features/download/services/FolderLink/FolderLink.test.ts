@@ -48,8 +48,8 @@ describe('FolderLink Class Tests', () => {
 		});
 
 		const folderLink = new FolderLink(exampleLinks[0]);
-		const result = await folderLink['getFilesFromFolder']('g7ngswqmdobu6');
-		expect(result).toEqual([
+		const result = await Array.fromAsync(folderLink['getFilesFromFolder']('g7ngswqmdobu6'));
+		expect(result.flat()).toEqual([
 			{ link: 'https://download1.com/file1.txt', info: fileInfo },
 			{ link: 'https://download2.com/file2.jpg', info: null },
 		]);
@@ -77,9 +77,9 @@ describe('FolderLink Class Tests', () => {
 		});
 
 		const folderLink = new FolderLink(exampleLinks[2]);
-		const result = await folderLink.getItems();
+		const result = await Array.fromAsync(folderLink.getItems());
 
-		expect(result).toEqual([
+		expect(result.flat()).toEqual([
 			{ link: 'https://download1.com/file1.txt', info: fileInfo },
 			{ link: 'https://download2.com/file2.jpg', info: null },
 			{ link: 'https://www.mediafire.com/folder/abcd1234/SubFolder1' },
@@ -87,6 +87,20 @@ describe('FolderLink Class Tests', () => {
 		]);
 
 		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('Should request the files and the subfolders at the same time When it gets the content', async () => {
+		const requests: string[] = [];
+		const answer = async (url: string) => {
+			requests.push(new URL(url).searchParams.get('content_type') as string);
+			// Leaves both requests without an answer until the second one arrives
+			await vi.waitUntil(() => requests.length === 2);
+			return { json: async () => ({ response: { folder_content: { files: [], folders: [] } } }) };
+		};
+		(fetch as Mock).mockImplementationOnce(answer).mockImplementationOnce(answer);
+		const result = await Array.fromAsync(new FolderLink(exampleLinks[0]).getItems());
+		expect(result.flat()).toEqual([]);
+		expect(requests).toEqual(['files', 'folders']);
 	});
 
 	it('Should get the folder name When the link folder is correct', () => {
@@ -117,23 +131,24 @@ describe('FolderLink Class Tests', () => {
 		expect(() => folderLink['getFolderKey']()).toThrowError(i18n.__('errors.gettingFolderKey'));
 	});
 
-	it('Should request all the chunks When the folder has more than 100 files', async () => {
+	it('Should give the files of each chunk When the folder has more than 100', async () => {
 		const file = { links: { normal_download: 'https://www.mediafire.com/file/a' } };
 		(fetch as Mock)
 			.mockResolvedValueOnce({ json: async () => ({ response: { folder_content: { files: Array(100).fill(file), more_chunks: 'yes' } } }) })
 			.mockResolvedValueOnce({ json: async () => ({ response: { folder_content: { files: Array(50).fill(file), more_chunks: 'no' } } }) });
 
-		const result = await new FolderLink(exampleLinks[0])['getFilesFromFolder']('g7ngswqmdobu6');
+		const result = await Array.fromAsync(new FolderLink(exampleLinks[0])['getFilesFromFolder']('g7ngswqmdobu6'));
 
-		expect(result).toHaveLength(150);
+		expect(result.map((files) => files.length)).toEqual([100, 50]);
 		expect((fetch as Mock).mock.calls[1][0]).toContain('chunk=2');
 	});
 
 	it('Should fail with the reason of the API When the folder does not exist', async () => {
 		const message = 'Unknown or invalid FolderKey';
-		(fetch as Mock).mockResolvedValueOnce({ json: async () => ({ response: { result: 'Error', message } }) });
+		const answer = { json: async () => ({ response: { result: 'Error', message } }) };
+		(fetch as Mock).mockResolvedValueOnce(answer).mockResolvedValueOnce(answer);
 
-		await expect(new FolderLink(exampleLinks[1]).getItems()).rejects.toThrow(message);
+		await expect(new FolderLink(exampleLinks[1]).getItems().next()).rejects.toThrow(message);
 	});
 
 	it('Should keep the subfolder name When it has special characters', async () => {
