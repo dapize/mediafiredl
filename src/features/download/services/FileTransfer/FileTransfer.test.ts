@@ -4,7 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Writable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +46,9 @@ describe('FileTransfer', () => {
 			response.write(data.subarray(0, length));
 		};
 	const refuse: Handler = (response) => response.destroy();
+	const startRange = `bytes=0-${headerSize - 1}`;
+	// Ranges without their order of arrival, which varies between simultaneous requests
+	const getSortedRanges = () => [...ranges].sort();
 
 	beforeEach(async () => {
 		folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
@@ -70,6 +73,10 @@ describe('FileTransfer', () => {
 			const { range } = request.headers;
 			ranges.push(range);
 			const [start, end] = range ? range.slice('bytes='.length).split('-').map(Number) : [0, 0];
+			if (range && start >= served.length) {
+				response.writeHead(416, { 'Content-Range': `bytes */${served.length}` }).end();
+				return;
+			}
 			const data = served.subarray(start, end ? end + 1 : served.length);
 			response.writeHead(range ? 206 : 200, {
 				...(request.url === '/unknown-size' ? {} : { 'Content-Length': data.length }),
@@ -139,7 +146,7 @@ describe('FileTransfer', () => {
 		await createTransfer().run();
 		expectFinished(data);
 		expect(ranges).toEqual([undefined]);
-		expect(statuses).toEqual([]);
+		expect(statuses).toEqual(['connecting', undefined]);
 	});
 
 	it('Should use the exact size of the server When the page only has the rounded one', async () => {
@@ -157,15 +164,15 @@ describe('FileTransfer', () => {
 		await createTransfer().run();
 		expectFinished();
 		expect(ranges).toEqual([undefined, 'bytes=90000-']);
-		expect(statuses).toEqual(['reconnecting', 'resuming', undefined]);
+		expect(statuses).toEqual(['connecting', undefined, 'reconnecting', 'resuming', undefined]);
 	});
 
-	it('Should not show that it is resuming When the connection is lost before receiving anything', async () => {
+	it('Should show that it is connecting again When the connection is lost before receiving anything', async () => {
 		handlers = [refuse];
 		await createTransfer().run();
 		expectFinished();
 		expect(ranges).toEqual([undefined, undefined]);
-		expect(statuses).toEqual(['reconnecting', undefined]);
+		expect(statuses).toEqual(['connecting', 'reconnecting', 'connecting', undefined]);
 	});
 
 	it('Should continue the download When it is cut before the end of the header', async () => {
@@ -196,7 +203,7 @@ describe('FileTransfer', () => {
 			expectFinished();
 			expect(performance.now() - startTime).toBeGreaterThan(350);
 			expect(ranges).toEqual([undefined]);
-			expect(statuses).toEqual([]);
+			expect(statuses).toEqual(['connecting', undefined]);
 		});
 
 		it('Should continue the download When the connection is lost', async () => {
@@ -204,7 +211,7 @@ describe('FileTransfer', () => {
 			await createTransfer({ speedLimiter: new SpeedLimiter(2_000_000) }).run();
 			expectFinished();
 			expect(ranges).toHaveLength(2);
-			expect(statuses[0]).toBe('reconnecting');
+			expect(statuses).toContain('reconnecting');
 		});
 
 		it('Should reconnect When the server stops sending data', async () => {
@@ -217,7 +224,7 @@ describe('FileTransfer', () => {
 		it('Should continue its partial file When it is halfway', async () => {
 			await createTransfer({ partialFile: createPartial(100_000), speedLimiter: new SpeedLimiter(2_000_000) }).run();
 			expectFinished();
-			expect(ranges).toEqual(['bytes=0-4095', 'bytes=100000-']);
+			expect(getSortedRanges()).toEqual([startRange, 'bytes=100000-']);
 		});
 
 		it('Should finish the file When each share is less than a byte', async () => {
@@ -288,24 +295,67 @@ describe('FileTransfer', () => {
 	});
 
 	describe('Partial file', () => {
+		const watchBar = () => {
+			const progressBar = new ProgressBar({}).addFile('pack.bin', content.length);
+			const events: unknown[] = [];
+			vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => events.push(status));
+			vi.spyOn(progressBar, 'restart').mockImplementation((_size, start) => events.push(start));
+			return { progressBar, events };
+		};
+
 		it.each([
-			['is halfway', 100_000, ['bytes=0-4095', 'bytes=100000-']],
-			['has all the bytes', content.length, ['bytes=0-4095']],
+			['is halfway', 100_000, [startRange, 'bytes=100000-']],
+			['has all the bytes', content.length, [startRange]],
 			['only has the header', 0, [undefined]],
 		])('Should finish the file When it %s', async (_case, downloaded, expectedRanges) => {
 			await createTransfer({ partialFile: createPartial(downloaded) }).run();
 			expectFinished();
-			expect(ranges).toEqual(expectedRanges);
+			expect(getSortedRanges()).toEqual(expectedRanges);
 		});
 
-		it('Should only show that it is resuming until the server continues the download When it is halfway', async () => {
-			const progressBar = new ProgressBar({}).addFile('pack.bin', content.length);
-			const events: unknown[] = [];
-			vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => events.push(status));
-			vi.spyOn(progressBar, 'restart').mockImplementation((_size, downloaded) => events.push(downloaded));
+		it('Should request its start and the bytes left at the same time When it is halfway', async () => {
+			const bothRequested = Promise.withResolvers<void>();
+			const waitForBoth: Handler = async (response, data) => {
+				if (ranges.length === 2) bothRequested.resolve();
+				await bothRequested.promise;
+				response.end(data);
+			};
+			handlers = [waitForBoth, waitForBoth];
+			await createTransfer({ partialFile: createPartial(100_000) }).run();
+			expectFinished();
+			expect(ranges).toHaveLength(2);
+		});
+
+		it('Should only request the bytes left again When their connection is lost while the start is recovered', async () => {
+			const partialFile = createPartial(100_000);
+			const lost = Promise.withResolvers<void>();
+			const answer: Handler = (response, data, request) => {
+				if (request.headers.range === startRange) return sendAll(response, data, request);
+				response.once('close', () => lost.resolve());
+				return cutAfter(10)(response, data, request);
+			};
+			handlers = [answer, answer];
+			const createReadStream = partialFile.createReadStream.bind(partialFile);
+			const readAfterLosing = async function* () {
+				await lost.promise;
+				yield* createReadStream();
+			};
+			vi.spyOn(partialFile, 'createReadStream').mockImplementation(() => Readable.from(readAfterLosing()) as fs.ReadStream);
+			await createTransfer({ partialFile }).run();
+			expectFinished();
+			expect(ranges).toHaveLength(3);
+			expect(ranges.at(-1)).toMatch(/^bytes=1000\d0-$/);
+			expect(statuses).toEqual(['resuming', undefined, 'reconnecting', 'resuming', undefined]);
+		});
+
+		it.each([
+			['resuming', 'is halfway', 100_000, ['resuming', 100_000, undefined, 'received']],
+			['connecting', 'only has the header', 0, ['connecting', undefined, 0, 'received']],
+		])('Should only show that it is %s until the server sends the file When it %s', async (_status, _case, downloaded, expected) => {
+			const { progressBar, events } = watchBar();
 			vi.spyOn(progressBar, 'update').mockImplementationOnce(() => events.push('received'));
-			await createTransfer({ partialFile: createPartial(100_000), progressBar }).run();
-			expect(events).toEqual(['resuming', 100_000, undefined, 'received']);
+			await createTransfer({ partialFile: createPartial(downloaded), progressBar }).run();
+			expect(events).toEqual(expected);
 		});
 
 		it('Should only check the size When there is no hash', async () => {
@@ -335,7 +385,7 @@ describe('FileTransfer', () => {
 			const partialFile = createPartial(100_000);
 			const metadata = getMetadata({ url: `${baseUrl}/missing` });
 			await expect(createTransfer({ partialFile, metadata, getMetadata: async () => metadata }).run()).rejects.toThrow('404');
-			expect(ranges).toHaveLength(2);
+			expect(getSortedRanges()).toEqual([startRange, startRange, 'bytes=100000-', 'bytes=100000-']);
 			expect(PartialFile.open(partialPath())?.downloaded).toBe(100_000);
 		});
 
@@ -345,6 +395,19 @@ describe('FileTransfer', () => {
 			expectFinished();
 			expect(ranges).toEqual([undefined]);
 			expect(statuses).toEqual(['changed']);
+		});
+
+		it('Should show the new version from zero, without the previous progress, When the file has another hash on MediaFire', async () => {
+			const { progressBar, events } = watchBar();
+			await createTransfer({ partialFile: createPartial(100_000, randomBytes(150_000)), progressBar }).run();
+			expect(events).toEqual([0, 'changed', 0]);
+		});
+
+		it('Should not show that it is connecting during the download When it starts over and the connection is lost', async () => {
+			handlers = [refuse];
+			await createTransfer({ partialFile: createPartial(100_000, randomBytes(150_000)) }).run();
+			expectFinished();
+			expect(statuses).toEqual(['changed', 'reconnecting', 'connecting', undefined]);
 		});
 
 		it('Should start over When the hash changed and the saved link is expired', async () => {
@@ -363,13 +426,21 @@ describe('FileTransfer', () => {
 			expect(statuses).toEqual(['resuming', 'changed']);
 		});
 
+		it('Should start over When there is no hash and the file is now smaller than the saved bytes', async () => {
+			const partialFile = createPartial(100_000, content, { hash: null });
+			served = randomBytes(50_000);
+			await createTransfer({ partialFile, metadata: getMetadata({ hash: null }) }).run();
+			expectFinished(served);
+			expect(statuses).toEqual(['resuming', 'changed']);
+		});
+
 		it('Should download the file again When the saved bytes are damaged', async () => {
 			const damaged = Buffer.from(content);
 			damaged.fill(0, 50_000, 60_000);
 			const partialFile = createPartial(100_000, damaged, { hash: getHash(content) });
 			await createTransfer({ partialFile }).run();
 			expectFinished();
-			expect(ranges).toEqual(['bytes=0-4095', 'bytes=100000-', undefined]);
+			expect(getSortedRanges()).toEqual([startRange, 'bytes=100000-', undefined]);
 			expect(statuses).toEqual(['resuming', undefined, 'retrying']);
 		});
 	});

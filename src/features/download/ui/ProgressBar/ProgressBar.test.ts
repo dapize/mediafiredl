@@ -78,6 +78,7 @@ describe('ProgressBar', () => {
 
 	it.each<[FileStatus, number]>([
 		['checking', 0],
+		['connecting', 0],
 		['resuming', 99],
 		['reconnecting', 99],
 		['changed', 99],
@@ -196,7 +197,6 @@ describe('ProgressBar', () => {
 		};
 
 		beforeEach(() => {
-			// Clock that advances one second each time it is read
 			let time = 0;
 			vi.spyOn(performance, 'now').mockImplementation(() => {
 				time += 1000;
@@ -251,6 +251,19 @@ describe('ProgressBar', () => {
 				`other.txt [####################] 100% [341.33 KiB/s] ${verified}`,
 				`stalled.txt [##########----------] 50% [256.00 KiB/s] [ETA: 00:00:02] ↻ ${i18n.__('status.reconnecting')}`,
 			]);
+		});
+
+		it('Should show the bar without waiting for the next refresh When its status changes', () => {
+			const progressBar = new ProgressBar({});
+			const bar = progressBar.addFile('pack.zip', 0);
+			bar.update(0);
+			bar.setStatus('checking');
+			expect(getLines()).toEqual([`pack.zip [--------------------] 0% [0.00 Bytes/s] [ETA: --:--] ↻ ${i18n.__('status.checking')}`]);
+
+			bar.setFileName('pack (1).zip');
+			bar.setStatus('connecting');
+			expect(getLines()).toEqual([`pack (1).zip [--------------------] 0% [0.00 Bytes/s] [ETA: --:--] ↻ ${i18n.__('status.connecting')}`]);
+			progressBar.stop();
 		});
 
 		it('Should not count the previous bytes in the speed When a download is resumed', () => {
@@ -325,6 +338,7 @@ describe('ProgressBar', () => {
 			progressBar.addScan().finish();
 			const [finished] = ['finished.txt', 'active.txt'].map((name) => progressBar.addFile(name, mebibyte));
 			finished.completed();
+			finished.setStatus('verified');
 			finished.finish();
 			progressBar.stop();
 

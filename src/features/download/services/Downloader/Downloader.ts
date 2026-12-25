@@ -6,6 +6,7 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
+import { getLinkFileName } from '../../helpers/getLinkFileName';
 import { getLinkId } from '../../helpers/getLinkId';
 import { downloadHeaders, type IHeaders } from '../../helpers/headers';
 import { isFolderLink } from '../../helpers/isFolderLink';
@@ -202,49 +203,60 @@ export class Downloader extends Events {
 
 	private async processFileLink(item: ILinkQueue): Promise<void> {
 		const { link, info, partialFile } = item;
+		const fileLink = new FileLink(link);
 		if (this.inspect) {
-			const metadata = await this.getMetadata(link);
+			const metadata = await this.getMetadata(fileLink);
 			if (!metadata) this.invalidLinks.add(link);
 			else this.showMetadata({ ...metadata, link });
 			return;
 		}
 
-		const knownInfo = info ?? (await new FileLink(link).getFileInfo()) ?? partialFile?.metadata;
-		const metadata = knownInfo ? null : await this.getMetadata(link);
-		const file = knownInfo ?? metadata;
-		if (!file) {
-			this.invalidLinks.add(link);
-			return;
-		}
-		const { fileName, size, hash } = file;
-		await this.processFile(item, { fileName, size, hash: this.verify ? hash : null }, metadata?.url);
-	}
-
-	private async processFile(item: ILinkQueue, file: IFileInfo, pageUrl?: string): Promise<void> {
-		const { link, output, partialFile } = item;
-		const progressBar = this.progressBar.addFile(partialFile ? path.basename(partialFile.filePath) : file.fileName, file.size);
-		progressBar.update(0);
-		progressBar.setStatus('checking');
+		const progressBar = this.addBar(item);
 		try {
-			const localFile = partialFile ? this.localFiles.usePartialFile(partialFile) : await this.localFiles.find(link, output, file);
-			progressBar.setFileName(path.basename(localFile.filePath));
-			if (localFile.isComplete) {
-				progressBar.restart(file.size, file.size);
-				progressBar.setStatus('skipped');
-				this.skippedFiles += 1;
-				return;
+			const file = info ?? (await fileLink.getFileInfo()) ?? partialFile?.metadata ?? (await this.getMetadata(fileLink));
+			if (file) {
+				await this.processFile(item, fileLink, { ...file, hash: this.verify ? file.hash : null }, progressBar);
+			} else {
+				this.invalidLinks.add(link);
+				progressBar.setStatus('failed');
 			}
-			if (localFile.partialFile) progressBar.restart(localFile.partialFile.metadata.size, localFile.partialFile.downloaded);
-			const savedUrl = localFile.partialFile?.metadata.directLink ?? '';
-			const url = isMediafireLink(savedUrl) ? savedUrl : (pageUrl ?? (await this.getMetadata(link, file))?.url);
-			if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
-			await this.downloadFile(item, { ...file, url }, localFile, progressBar);
 		} catch (error) {
 			progressBar.setStatus(error instanceof CorruptedFileError ? 'corrupted' : 'failed');
 			throw error;
 		} finally {
 			progressBar.finish();
 		}
+	}
+
+	private addBar({ link, info, partialFile }: ILinkQueue): ICustomSingleBar {
+		const downloaded = partialFile?.downloaded ?? 0;
+		const { size } = partialFile?.metadata ?? info ?? { size: 0 };
+		const fileName = partialFile ? path.basename(partialFile.filePath) : (info?.fileName ?? getLinkFileName(link));
+		const progressBar = this.progressBar.addFile(fileName, size);
+		progressBar.restart(size, downloaded);
+		progressBar.setStatus('checking');
+		return progressBar;
+	}
+
+	private async processFile(item: ILinkQueue, fileLink: FileLink, file: IFileInfo, progressBar: ICustomSingleBar): Promise<void> {
+		const { link, output, partialFile } = item;
+		if (!partialFile) {
+			progressBar.setFileName(file.fileName);
+			progressBar.restart(file.size, 0);
+		}
+		const localFile = partialFile ? this.localFiles.usePartialFile(partialFile) : await this.localFiles.find(link, output, file);
+		progressBar.setFileName(path.basename(localFile.filePath));
+		if (localFile.isComplete) {
+			progressBar.restart(file.size, file.size);
+			progressBar.setStatus('skipped');
+			this.skippedFiles += 1;
+			return;
+		}
+		if (localFile.partialFile) progressBar.restart(localFile.partialFile.metadata.size, localFile.partialFile.downloaded);
+		const savedUrl = localFile.partialFile?.metadata.directLink ?? '';
+		const url = isMediafireLink(savedUrl) ? savedUrl : (await fileLink.getDetails())?.url;
+		if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
+		await this.downloadFile(item, { ...file, url }, localFile, progressBar);
 	}
 
 	private showMetadata({ link, url, fileName, size, hash }: IMetadata) {
@@ -269,12 +281,13 @@ export class Downloader extends Events {
 		console.log(JSON.stringify(jsonFormat));
 	}
 
-	private async getMetadata(link: string, knownInfo?: IFileInfo): Promise<IFileMetadata | null> {
-		const fileLink = new FileLink(link);
-		const isAvailable = await fileLink.isAvailable();
-		if (!isAvailable) return null;
-
-		const [details, info] = await Promise.all([fileLink.getDetails(), knownInfo ?? fileLink.getFileInfo()]);
+	private async getMetadata(fileLink: FileLink): Promise<IFileMetadata | null> {
+		// Requests the API and the page at the same time, without waiting for the API when the page does not exist
+		const infoRequest = fileLink.getFileInfo();
+		const details = await fileLink.getDetails();
+		if (!details) return null;
+		// Requests the info after the page for the links without a key, which is in the page they redirect to
+		const info = (await infoRequest) ?? (await fileLink.getFileInfo());
 		if (info) return { ...info, url: details.url };
 		return { ...details, size: await fileLink.getExactSize(details), hash: null };
 	}
@@ -290,7 +303,6 @@ export class Downloader extends Events {
 		const partialPath = partialFile?.path ?? `${filePath}${partialExtension}`;
 		const releaseSpace = this.reserveSpace(metadata.size, partialPath);
 		this.partialPaths.add(partialPath);
-		progressBar.setStatus();
 		try {
 			const transfer = new FileTransfer({
 				link,
@@ -304,7 +316,7 @@ export class Downloader extends Events {
 				linkSpeed,
 				retryDelay: this.retryDelay,
 				stallTimeout: this.stallTimeout,
-				getMetadata: () => this.getMetadata(link),
+				getMetadata: () => this.getMetadata(new FileLink(link)),
 			});
 			await transfer.run();
 		} finally {

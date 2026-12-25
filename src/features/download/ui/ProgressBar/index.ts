@@ -1,2 +1,2 @@
 export { ProgressBar } from './ProgressBar';
-export type { ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig, IScanLine } from './ProgressBar.types';
+export type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig, IScanLine } from './ProgressBar.types';

@@ -1,7 +1,17 @@
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
 export type FileStatus =
-	'checking' | 'resuming' | 'reconnecting' | 'changed' | 'retrying' | 'verified' | 'unverified' | 'corrupted' | 'failed' | 'skipped';
+	| 'checking'
+	| 'connecting'
+	| 'resuming'
+	| 'reconnecting'
+	| 'changed'
+	| 'retrying'
+	| 'verified'
+	| 'unverified'
+	| 'corrupted'
+	| 'failed'
+	| 'skipped';
 
 export interface IProgressBarConfig {
 	details?: boolean;

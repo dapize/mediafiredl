@@ -18,6 +18,7 @@
 	},
 	"status": {
 		"checking": "Checking",
+		"connecting": "Connecting",
 		"resuming": "Resuming",
 		"reconnecting": "Reconnecting",
 		"changed": "New version",

@@ -11,7 +11,7 @@ import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 import type { FileStatus, ICustomSingleBar, IPayloadFormatBar, IProgressBarConfig, IScanLine } from './ProgressBar.types';
 
 export class ProgressBar {
-	private static readonly activeStatuses: FileStatus[] = ['checking', 'resuming', 'reconnecting', 'changed', 'retrying'];
+	private static readonly activeStatuses: FileStatus[] = ['checking', 'connecting', 'resuming', 'reconnecting', 'changed', 'retrying'];
 
 	private details: boolean;
 	private activeBars: Set<ICustomSingleBar>;
@@ -79,9 +79,12 @@ export class ProgressBar {
 			},
 			setFileName: (newName: string) => {
 				fileName = newName;
+				progressBar.update({ fileName });
 			},
 			setStatus: (status?: FileStatus, algorithm?: HashAlgorithm) => {
 				progressBar.update({ status, algorithm });
+				// Draws the status without the delay of the bars, as it can be the first thing to show
+				if (this.multiBar.isActive) this.multiBar.update();
 			},
 			// Replaces the bar with a fixed line above the active ones, as the bars that do not fit in the terminal are repeated in its history
 			finish: () => {
@@ -97,7 +100,6 @@ export class ProgressBar {
 		return bar;
 	}
 
-	// Shows the number of files found in the folders, until the end of their scan
 	public addScan(): IScanLine {
 		let files = 0;
 		const format: Options['format'] = () => {
@@ -157,6 +159,7 @@ export class ProgressBar {
 			verified: chalk.green(`✔ ${i18n.__('status.verified')}`),
 			unverified: chalk.yellow(`⚠ ${i18n.__('status.unverified')}`),
 			checking: chalk.cyanBright(`↻ ${i18n.__('status.checking')}`),
+			connecting: chalk.cyanBright(`↻ ${i18n.__('status.connecting')}`),
 			resuming: chalk.cyanBright(`↻ ${i18n.__('status.resuming')}`),
 			reconnecting: chalk.yellow(`↻ ${i18n.__('status.reconnecting')}`),
 			changed: chalk.yellow(`↻ ${i18n.__('status.changed')}`),
@@ -168,7 +171,7 @@ export class ProgressBar {
 		return styles[status];
 	}
 
-	// Longest line that fits in the terminal, which cuts the end of the lines wider than it. The status is always kept
+	// Longest line that fits in the terminal, to prevent it from cutting the status at the end
 	private fitStatus(progress: string, info: string[], [fullStatus, shortStatus]: [string, string], maxWidth: number): string {
 		const lines = [...info.map((_, index) => [progress, ...info.slice(index), fullStatus]), [progress, fullStatus]].map((parts) =>
 			parts.join(' '),

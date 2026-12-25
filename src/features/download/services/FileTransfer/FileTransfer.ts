@@ -9,7 +9,7 @@ import { i18n } from '@i18n/i18n';
 import { getQuickKey } from '../../helpers/getQuickKey';
 import type { IHeaders } from '../../helpers/headers';
 import { headerSize } from '../../helpers/partialFormat';
-import type { ICustomSingleBar } from '../../ui/ProgressBar';
+import type { FileStatus, ICustomSingleBar } from '../../ui/ProgressBar';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
@@ -19,7 +19,6 @@ import type { IFileTransferConfig } from './FileTransfer.types';
 import { OutdatedFileError } from './OutdatedFileError';
 import { RetryableError } from './RetryableError';
 
-// Downloads one file, continuing its partial file if there is one
 export class FileTransfer {
 	private static readonly maxRetries = 5;
 
@@ -28,6 +27,7 @@ export class FileTransfer {
 	private metadata: IFileMetadata;
 	private partialFile: PartialFile;
 	private progressBar: ICustomSingleBar;
+	private status?: FileStatus;
 	private headers: IHeaders;
 	private bufferSize: number;
 	private speedLimiter: SpeedLimiter;
@@ -74,14 +74,16 @@ export class FileTransfer {
 			this.startOverChanged();
 		} else if (this.partialFile.downloaded) {
 			this.metadata.size = size;
-			this.progressBar.setStatus('resuming');
+			this.setStatus('resuming');
+		} else {
+			this.setStatus('connecting');
 		}
 		return await this.complete();
 	}
 
-	// Requests the direct link and the hash again: the previous ones can be expired or outdated
+	// Requests the direct link and the hash again, as the previous ones can be expired or outdated
 	private async downloadAgain(): Promise<boolean> {
-		this.progressBar.setStatus('retrying');
+		this.setStatus('retrying');
 		const current = await this.getMetadata();
 		if (!current) throw new Error(i18n.__('errors.linkUnavailable'));
 		this.metadata = { ...current, hash: current.hash ?? this.metadata.hash };
@@ -105,11 +107,13 @@ export class FileTransfer {
 		let isComplete = false;
 		while (!isComplete) {
 			const previouslyReceived = this.received;
+			const controller = new AbortController();
 			try {
-				if (this.received < this.partialFile.downloaded) await this.restore();
-				if (!this.received || this.received < this.metadata.size) await this.receive();
+				const response = await this.requestRest(controller);
+				if (response) await this.receive(response, controller);
 				isComplete = true;
 			} catch (error) {
+				controller.abort();
 				if (error instanceof OutdatedFileError) {
 					this.startOverChanged();
 					continue;
@@ -117,36 +121,44 @@ export class FileTransfer {
 				if (!(error instanceof RetryableError)) throw error;
 				failures = this.received > previouslyReceived ? 1 : failures + 1;
 				if (failures > FileTransfer.maxRetries) throw error;
-				this.progressBar.setStatus('reconnecting');
+				this.setStatus('reconnecting');
 				await wait(this.retryDelay * 2 ** (failures - 1));
-				this.progressBar.setStatus(this.received || this.partialFile.downloaded ? 'resuming' : undefined);
+				this.setStatus(this.received || this.partialFile.downloaded ? 'resuming' : 'connecting');
 			}
 		}
 	}
 
-	// Recovers the state of the partial file: the bytes replaced by its header and the hash of the received ones
-	private async restore(): Promise<void> {
-		const controller = new AbortController();
-		const response = await this.request(`bytes=0-${headerSize - 1}`, controller);
-		const start = await this.waitForData(response.arrayBuffer(), controller).catch((error) => {
+	private async requestRest(controller: AbortController): Promise<Response | undefined> {
+		if (this.received < this.partialFile.downloaded) return await this.restore(controller);
+		if (this.received && this.received >= this.metadata.size) return undefined;
+		const [response] = await this.request([this.received ? `bytes=${this.received}-` : null], controller);
+		return response;
+	}
+
+	// Recovers the state of the partial file: the bytes replaced by its header and the hash of the received ones. Also requests the bytes
+	// left, to receive them as soon as the hash is ready
+	private async restore(controller: AbortController): Promise<Response | undefined> {
+		const { downloaded } = this.partialFile;
+		const ranges = [`bytes=0-${headerSize - 1}`];
+		if (downloaded < this.metadata.size) ranges.push(`bytes=${downloaded}-`);
+		const [startResponse, restResponse] = await this.request(ranges, controller);
+		const start = await this.waitForData(startResponse.arrayBuffer(), controller).catch((error) => {
 			throw this.createLostConnection(error);
 		});
 		this.resetReceived();
 		this.start = Buffer.from(start);
-		const { downloaded } = this.partialFile;
 		if (this.hasher) {
 			this.hasher.update(this.start);
 			for await (const chunk of this.partialFile.createReadStream()) this.hasher.update(chunk);
 		}
 		this.received = downloaded;
 		this.progressBar.restart(this.metadata.size, this.received);
+		return restResponse;
 	}
 
-	private async receive(): Promise<void> {
-		const controller = new AbortController();
-		const response = await this.request(this.received ? `bytes=${this.received}-` : null, controller);
-		// Clears only the resuming status: the one of a download that starts over shows its reason
-		if (this.received) this.progressBar.setStatus();
+	private async receive(response: Response, controller: AbortController): Promise<void> {
+		// Keeps the status of a download that starts over, which shows its reason
+		if (this.status === 'connecting' || this.status === 'resuming') this.setStatus();
 		// Exact size of the file, which is rounded on the page
 		if (!this.received) this.metadata.size = Number(response.headers.get('Content-Length')) || this.metadata.size;
 		const { url: directLink, size } = this.metadata;
@@ -192,7 +204,6 @@ export class FileTransfer {
 		}
 	}
 
-	// Splits the data into the chunks that the maximum speed allows at each moment
 	private async *limitSpeed(data: Uint8Array): AsyncGenerator<Uint8Array> {
 		let pending = data;
 		while (pending.length) {
@@ -205,13 +216,20 @@ export class FileTransfer {
 		}
 	}
 
-	private async request(range: string | null, controller: AbortController): Promise<Response> {
-		let response = await this.fetchFile(range, controller);
-		if (!this.isFile(response, range)) {
-			await response.body?.cancel();
+	// Requests several ranges at the same time, in which null is the whole file
+	private async request(ranges: (string | null)[], controller: AbortController): Promise<Response[]> {
+		const fetchRanges = () => Promise.all(ranges.map((range) => this.fetchFile(range, controller)));
+		let responses = await fetchRanges();
+		if (!responses.every((response, index) => this.isFile(response, ranges[index]))) {
+			await Promise.all(responses.map((response) => response.body?.cancel()));
 			await this.renewLink();
-			response = await this.fetchFile(range, controller);
+			responses = await fetchRanges();
 		}
+		for (const [index, range] of ranges.entries()) this.checkResponse(responses[index], range);
+		return responses;
+	}
+
+	private checkResponse(response: Response, range: string | null): void {
 		if (!this.isFile(response, range)) {
 			const { status, statusText } = response;
 			const { fileName } = this.metadata;
@@ -220,7 +238,6 @@ export class FileTransfer {
 		}
 		const totalSize = response.headers.get('Content-Range')?.split('/')[1];
 		if (range && Number(totalSize) !== this.metadata.size) throw new OutdatedFileError();
-		return response;
 	}
 
 	private async fetchFile(range: string | null, controller: AbortController): Promise<Response> {
@@ -263,8 +280,13 @@ export class FileTransfer {
 	}
 
 	private startOverChanged(): void {
-		this.progressBar.setStatus('changed');
 		this.startOver();
+		this.setStatus('changed');
+	}
+
+	private setStatus(status?: FileStatus): void {
+		this.status = status;
+		this.progressBar.setStatus(status);
 	}
 
 	private startOver(): void {

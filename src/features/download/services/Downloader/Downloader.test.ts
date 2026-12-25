@@ -80,6 +80,16 @@ describe('Downloader', () => {
 		});
 	};
 
+	const watchFinishes = (onFinish: (fileName: string) => void) => (downloader: Downloader) => {
+		const progressBar = downloader['progressBar'];
+		const addFile = progressBar.addFile.bind(progressBar);
+		vi.spyOn(progressBar, 'addFile').mockImplementation((fileName, size) => {
+			const bar = addFile(fileName, size);
+			vi.spyOn(bar, 'finish').mockImplementation(() => onFinish(fileName));
+			return bar;
+		});
+	};
+
 	beforeEach(() => {
 		globalThis.fetch = vi.fn(fakeFetch) as Mock;
 		output = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
@@ -367,19 +377,29 @@ describe('Downloader', () => {
 		const { downloadedFiles, failedLinks } = await download(
 			['https://www.mediafire.com/file/one', 'https://www.mediafire.com/file/cut'],
 			{},
-			(downloader) => {
-				const progressBar = downloader['progressBar'];
-				const addFile = progressBar.addFile.bind(progressBar);
-				vi.spyOn(progressBar, 'addFile').mockImplementation((fileName, size) => {
-					const bar = addFile(fileName, size);
-					vi.spyOn(bar, 'finish').mockImplementation(() => finished.push(fileName));
-					return bar;
-				});
-			},
+			watchFinishes((fileName) => finished.push(fileName)),
 		);
 
 		expect({ downloadedFiles, failed: failedLinks.size }).toEqual({ downloadedFiles: 1, failed: 1 });
-		expect(finished.sort()).toEqual(['cut.bin', 'one.bin']);
+		expect(finished.sort()).toEqual(['cut', 'one']);
+	});
+
+	it('Should finish the bar as failed and report the link as invalid When the file does not exist', async () => {
+		const link = 'https://www.mediafire.com/file/yk4df25tarcjvd7/pack.png/file';
+		globalThis.fetch = vi.fn(async (url: string) => {
+			if (url.includes('get_info')) return Response.json({ response: { result: 'Error' } }, { status: 404 });
+			return new Response(null, { status: 302, headers: { location: 'https://www.mediafire.com/error.php?errno=320' } });
+		}) as Mock;
+		const finished: string[] = [];
+		const bar: { status?: string } = {};
+		const { invalidLinks, failedLinks } = await download([link], {}, (downloader) => {
+			watchBars((...changes) => Object.assign(bar, changes.at(-1)))(downloader);
+			watchFinishes((fileName) => finished.push(fileName))(downloader);
+		});
+
+		expect({ invalid: [...invalidLinks], failed: failedLinks.size }).toEqual({ invalid: [link], failed: 0 });
+		expect(finished).toEqual(['pack.png']);
+		expect(bar.status).toBe('failed');
 	});
 
 	it('Should stop the bars When all the files are finished', async () => {
@@ -477,6 +497,18 @@ describe('Downloader', () => {
 			expectAllFiles();
 		});
 
+		it('Should verify the file When its link only has the key after a redirect', async () => {
+			const link = 'https://www.mediafire.com/listen/one/song.mp3';
+			const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				if (url === link) return new Response(null, { status: 302, headers: { location: getLink('one') } });
+				return answer(url, options);
+			}) as Mock;
+			const { downloadedFiles, verifiedFiles } = await download([link]);
+			expect({ downloadedFiles, verifiedFiles }).toEqual({ downloadedFiles: 1, verifiedFiles: 1 });
+			expect(requests).toEqual(['page one', 'api one', 'file one 0']);
+		});
+
 		it('Should not request each file When the content of the folder already has its information', async () => {
 			const folder = path.join(output, 'Pack');
 			for (const name of Object.keys(files)) save(name, folder);
@@ -565,6 +597,62 @@ describe('Downloader', () => {
 			}) as Mock;
 			expect((await download([getLink('two')])).partialPaths).toEqual([partialPath]);
 			expect(PartialFile.open(partialPath)?.downloaded).toBe(5000);
+		});
+
+		describe('Bar before the first request', () => {
+			interface IBarState {
+				fileName?: string;
+				percentage?: number;
+				total?: string;
+				status?: string;
+			}
+
+			const downloadWithBar = async (link: string) => {
+				const bar: IBarState = {};
+				let firstBar: IBarState | undefined;
+				const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+				globalThis.fetch = vi.fn((url: string, options: RequestInit = {}) => {
+					firstBar ??= { ...bar };
+					return answer(url, options);
+				}) as Mock;
+				const watch = watchBars((...changes) => Object.assign(bar, changes.at(-1)));
+				await download([link], {}, watch);
+				return { firstBar, lastBar: bar };
+			};
+
+			it.each([
+				['its name', 'https://www.mediafire.com/file/two/previous_name.bin/file', 'previous_name.bin'],
+				['no name', 'https://www.mediafire.com/?two', 'two'],
+			])('Should show the file and then its real name When the link has %s', async (_case, link, fileName) => {
+				const { firstBar, lastBar } = await downloadWithBar(link);
+				expect(firstBar).toMatchObject({ fileName, percentage: 0, status: 'checking' });
+				expect(lastBar).toMatchObject({ fileName: 'two.bin', percentage: 100, status: 'verified' });
+			});
+
+			it('Should show its real name and size When the file on the disk is being checked', async () => {
+				save('two');
+				const bar: IBarState = {};
+				let checkedBar: IBarState | undefined;
+				await download(['https://www.mediafire.com/file/two/previous_name.bin/file'], {}, (downloader) => {
+					watchBars((...changes) => Object.assign(bar, changes.at(-1)))(downloader);
+					const localFiles = downloader['localFiles'];
+					const find = localFiles.find.bind(localFiles);
+					vi.spyOn(localFiles, 'find').mockImplementation((...args) => {
+						checkedBar = { ...bar };
+						return find(...args);
+					});
+				});
+				expect(checkedBar).toMatchObject({ fileName: 'two.bin', total: '6.84 KiB', status: 'checking' });
+			});
+
+			it('Should show the saved progress When it is a partial file', async () => {
+				savePartial('two', 5600);
+				const partialPath = path.join(output, 'my file.bin.mfdl');
+				fs.renameSync(path.join(output, 'two.bin.mfdl'), partialPath);
+				const { firstBar, lastBar } = await downloadWithBar(partialPath);
+				expect(firstBar).toMatchObject({ fileName: 'my file.bin', percentage: 80, status: 'checking' });
+				expect(lastBar).toMatchObject({ fileName: 'my file.bin', percentage: 100, status: 'verified' });
+			});
 		});
 
 		describe('Final state of the bar', () => {
@@ -826,9 +914,8 @@ describe('Downloader', () => {
 			const watch = watchBars((...changes) => updates.push(changes));
 			await download([link], {}, watch);
 
-			// Updates of the status, the only ones without the progress as their first argument
-			const statuses = updates.map(([first]) => first).filter((first) => typeof first === 'object');
-			expect(statuses).toEqual([{ status: 'checking' }, {}, ...expected]);
+			const statuses = updates.map(([first]) => first).filter((first) => typeof first === 'object' && first !== null && 'status' in first);
+			expect(statuses).toEqual([{ status: 'checking' }, { status: 'connecting' }, {}, ...expected]);
 		});
 
 		it.each([
@@ -840,7 +927,7 @@ describe('Downloader', () => {
 
 			expect({ downloadedFiles, verifiedFiles, failed: failedLinks.size }).toEqual({ downloadedFiles: 1, verifiedFiles: 0, failed: 0 });
 			expect([...unverifiedFiles]).toEqual([link]);
-			expect(requests.file).toBe(1);
+			expect(requests).toEqual({ api: 1, file: 1 });
 			expect(fs.statSync(filePath()).size).toBe(FILE_SIZE);
 		});
 

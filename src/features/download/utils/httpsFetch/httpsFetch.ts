@@ -7,7 +7,7 @@ import type { IHttpsFetchOptions } from './httpsFetch.types';
 const maxRedirects = 10;
 const defaultTimeout = 60_000;
 
-// The cipher suites of a browser: Cloudflare blocks the requests with the default ones of Node.js
+// Cipher suites of a browser, to avoid the block of Cloudflare to the default ones of Node.js
 const browserCiphers = [
 	'TLS_AES_128_GCM_SHA256',
 	'TLS_AES_256_GCM_SHA384',
