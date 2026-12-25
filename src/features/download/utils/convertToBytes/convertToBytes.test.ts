@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { i18n } from '@i18n/i18n.ts';
-
 import { convertToBytes } from './convertToBytes.ts';
 
 describe('convertToBytes', () => {
@@ -36,8 +34,8 @@ describe('convertToBytes', () => {
 	});
 
 	it('Should throw an error When input is invalid', () => {
-		expect(() => convertToBytes('88')).toThrow(i18n.__('errors.invalidformat', { measurement: '88' }));
-		expect(() => convertToBytes('KB')).toThrow(i18n.__('errors.invalidformat', { measurement: 'KB' }));
-		expect(() => convertToBytes('29.09XYZ')).toThrow(i18n.__('errors.invalidUnit', { measurement: 'XYZ' }));
+		expect(() => convertToBytes('88')).toThrow('Invalid format: 88');
+		expect(() => convertToBytes('KB')).toThrow('Invalid format: KB');
+		expect(() => convertToBytes('29.09XYZ')).toThrow('Invalid unit: XYZ');
 	});
 });

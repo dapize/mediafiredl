@@ -6,15 +6,15 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { getLinkId } from '../../helpers/getLinkId';
+import { downloadHeaders, type IHeaders } from '../../helpers/headers';
+import { isMediafireLink } from '../../helpers/isMediafireLink';
+import { isPartialPath } from '../../helpers/isPartialPath';
+import type { IFileInfo } from '../../helpers/parseFileInfo';
+import { partialExtension } from '../../helpers/partialFormat';
 import { type ICustomSingleBar, ProgressBar } from '../../ui/ProgressBar';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import { formatBytes } from '../../utils/formatBytes';
-import { getLinkId } from '../../utils/getLinkId';
-import { downloadHeaders, type IHeaders } from '../../utils/headers';
-import { isMediafireLink } from '../../utils/isMediafireLink';
-import { isPartialPath } from '../../utils/isPartialPath';
-import type { IFileInfo } from '../../utils/parseFileInfo';
-import { partialExtension } from '../../utils/partialFormat';
 import { DiskSpace } from '../DiskSpace';
 import { FileLink, type IFileMetadata } from '../FileLink';
 import { CorruptedFileError, FileTransfer } from '../FileTransfer';

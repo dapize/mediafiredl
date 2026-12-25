@@ -1,4 +1,4 @@
-import type { HashAlgorithm } from '../getHashAlgorithm';
+import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
 export interface IFileHash {
 	algorithm: HashAlgorithm;

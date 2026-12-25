@@ -1,4 +1,4 @@
-import type { IApiFile, IFileInfo } from '../../utils/parseFileInfo';
+import type { IApiFile, IFileInfo } from '../../helpers/parseFileInfo';
 
 export interface IFolderItem {
 	link: string;

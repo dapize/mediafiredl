@@ -6,10 +6,10 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { getQuickKey } from '../../helpers/getQuickKey';
+import type { IHeaders } from '../../helpers/headers';
+import { headerSize } from '../../helpers/partialFormat';
 import type { ICustomSingleBar } from '../../ui/ProgressBar';
-import { getQuickKey } from '../../utils/getQuickKey';
-import type { IHeaders } from '../../utils/headers';
-import { headerSize } from '../../utils/partialFormat';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
@@ -123,7 +123,7 @@ export class FileTransfer {
 	private async restore(): Promise<void> {
 		const controller = new AbortController();
 		const response = await this.request(`bytes=0-${headerSize - 1}`, controller);
-		const start = await withStallTimeout(response.arrayBuffer(), controller, this.stallTimeout).catch((error) => {
+		const start = await this.waitForData(response.arrayBuffer(), controller).catch((error) => {
 			throw this.createLostConnection(error);
 		});
 		this.resetReceived();
@@ -167,7 +167,7 @@ export class FileTransfer {
 		const reader = (response.body as ReadableStream<Uint8Array>).getReader();
 		try {
 			while (true) {
-				const { done, value } = await withStallTimeout(reader.read(), controller, this.stallTimeout);
+				const { done, value } = await this.waitForData(reader.read(), controller);
 				if (done) return;
 				this.hasher?.update(value);
 				const startBytes = value.subarray(0, Math.max(0, headerSize - this.received));
@@ -204,10 +204,14 @@ export class FileTransfer {
 	private async fetchFile(range: string | null, controller: AbortController): Promise<Response> {
 		const headers = range ? { ...this.headers, Range: range } : this.headers;
 		try {
-			return await withStallTimeout(fetch(this.metadata.url, { headers, signal: controller.signal }), controller, this.stallTimeout);
+			return await this.waitForData(fetch(this.metadata.url, { headers, signal: controller.signal }), controller);
 		} catch (error) {
 			throw this.createLostConnection(error);
 		}
+	}
+
+	private waitForData<T>(operation: Promise<T>, controller: AbortController): Promise<T> {
+		return withStallTimeout(operation, controller, this.stallTimeout, i18n.__('errors.noData'));
 	}
 
 	private createLostConnection(cause: unknown): RetryableError {

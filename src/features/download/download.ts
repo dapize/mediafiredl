@@ -6,11 +6,11 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { readLinksFromFile } from './helpers/readLinksFromFile';
 import { Downloader, type IDownloaderResult } from './services/Downloader';
 import { HeadersHandler } from './services/HeadersHandler';
 import { renderContinueHint } from './ui/renderContinueHint';
 import { checkAndCreateFolder } from './utils/checkAndCreateFolder';
-import { readLinksFromFile } from './utils/readLinksFromFile';
 
 export const download = async (
 	args: string[],

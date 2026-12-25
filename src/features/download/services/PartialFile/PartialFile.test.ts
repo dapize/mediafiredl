@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n.ts';
 
-import { headerSize, type IPartialMetadata } from '../../utils/partialFormat';
+import { headerSize, type IPartialMetadata } from '../../helpers/partialFormat';
 import { PartialFile } from './PartialFile.ts';
 
 describe('PartialFile', () => {

@@ -47,7 +47,7 @@ const toResponse = async (message: IncomingMessage, method: string): Promise<Res
 	});
 };
 
-// The part of "fetch" that the requests to MediaFire need, made with the HTTPS module of Node.js
+// The basic part of "fetch", made with the HTTPS module of Node.js
 export const httpsFetch = async (link: string, options: IHttpsFetchOptions = {}): Promise<Response> => {
 	const { method = 'GET', headers, redirect = 'follow', signal = AbortSignal.timeout(defaultTimeout) } = options;
 	let url = new URL(link);

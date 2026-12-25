@@ -10,9 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import type { IFileHash } from '../../helpers/parseFileInfo';
+import { headerSize } from '../../helpers/partialFormat';
 import { ProgressBar } from '../../ui/ProgressBar';
-import type { IFileHash } from '../../utils/parseFileInfo';
-import { headerSize } from '../../utils/partialFormat';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
 import { FileTransfer } from './FileTransfer.ts';

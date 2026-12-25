@@ -45,8 +45,6 @@
 		"extractDetails": "No se pudo extraer el enlace de descarga o el nombre del archivo desde",
 		"cloudflareBlocked": "Cloudflare bloqueó la petición. Inténtalo más tarde o abre el enlace en un navegador",
 		"fetchPureLink": "No se pudieron obtener los encabezados del enlace puro: {{{statusText}}}",
-		"invalidformat": "Formato inválido: {{{measurement}}}",
-		"invalidUnit": "Unidad no válida: {{{unit}}}",
 		"failedDownload": "No se pudo descargar {{{fileName}}}: {{{responseStatus}}} {{{responseStatusText}}}",
 		"notFoundHeadersFile": "Archivo de encabezados no encontrado",
 		"jsonParsedInvalid": "El archivo JSON debe ser un objeto con pares clave-valor",

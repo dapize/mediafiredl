@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { headerSize, type IPartialMetadata, parseHeader, partialExtension, serializeHeader } from '../../helpers/partialFormat';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
-import { headerSize, type IPartialMetadata, parseHeader, partialExtension, serializeHeader } from '../../utils/partialFormat';
 
 // A download in progress: a header with its metadata, and the received bytes in the same position as in the real file
 export class PartialFile {

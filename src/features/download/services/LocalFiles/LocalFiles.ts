@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { getCopyPaths } from '../../utils/getCopyPaths';
+import { getCopyPaths } from '../../helpers/getCopyPaths';
+import { getLinkId } from '../../helpers/getLinkId';
+import type { IFileInfo } from '../../helpers/parseFileInfo';
+import { partialExtension } from '../../helpers/partialFormat';
 import { getFileHash } from '../../utils/getFileHash';
-import { getLinkId } from '../../utils/getLinkId';
 import { getUniquePath } from '../../utils/getUniquePath';
-import type { IFileInfo } from '../../utils/parseFileInfo';
-import { partialExtension } from '../../utils/partialFormat';
 import { PartialFile } from '../PartialFile';
 import type { ILocalFile } from './LocalFiles.types.ts';
 

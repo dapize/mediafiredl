@@ -45,8 +45,6 @@
 		"extractDetails": "Could not extract download link or file name from",
 		"cloudflareBlocked": "Cloudflare blocked the request. Try again later or open the link in a browser",
 		"fetchPureLink": "Failed to fetch headers from pure link: {{{statusText}}}",
-		"invalidformat": "Invalid format: {{{measurement}}}",
-		"invalidUnit": "Invalid unit: {{{unit}}}",
 		"failedDownload": "Failed to download {{{fileName}}}: {{{responseStatus}}} {{{responseStatusText}}}",
 		"notFoundHeadersFile": "Headers file not found",
 		"jsonParsedInvalid": "JSON must be an object with key-value pairs",

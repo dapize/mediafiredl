@@ -1,2 +1,2 @@
+export { removeOldBinary } from './helpers/removeOldBinary';
 export { upgrade } from './upgrade.ts';
-export { removeOldBinary } from './utils/removeOldBinary';

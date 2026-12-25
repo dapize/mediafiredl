@@ -2,14 +2,14 @@ import path from 'node:path';
 
 import { i18n } from '@i18n/i18n.ts';
 
+import { getQuickKey } from '../../helpers/getQuickKey';
+import { scrapingHeaders } from '../../helpers/headers';
+import { mediafireFetch } from '../../helpers/mediafireFetch';
+import { type IFileInfo, parseFileInfo } from '../../helpers/parseFileInfo';
 import { convertToBytes } from '../../utils/convertToBytes';
 import { decodeHtml } from '../../utils/decodeHtml';
-import { getQuickKey } from '../../utils/getQuickKey';
 import { getRandomUserAgent } from '../../utils/getRandomUserAgent';
-import { scrapingHeaders } from '../../utils/headers';
 import { isCloudflareChallenge } from '../../utils/isCloudflareChallenge';
-import { mediafireFetch } from '../../utils/mediafireFetch';
-import { type IFileInfo, parseFileInfo } from '../../utils/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import { smartDecode } from '../../utils/smartDecode';
 import type { IFileInfoResponse, ILinkDetails } from './FileLink.types.ts';

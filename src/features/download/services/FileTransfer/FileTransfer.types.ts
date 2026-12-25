@@ -1,5 +1,5 @@
+import type { IHeaders } from '../../helpers/headers';
 import type { ICustomSingleBar } from '../../ui/ProgressBar';
-import type { IHeaders } from '../../utils/headers';
 import type { IFileMetadata } from '../FileLink';
 import type { PartialFile } from '../PartialFile';
 

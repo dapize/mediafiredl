@@ -1,6 +1,6 @@
 import { i18n } from '@i18n/i18n.ts';
 
-import { parseFileInfo } from '../../utils/parseFileInfo';
+import { parseFileInfo } from '../../helpers/parseFileInfo';
 import { sanitizeFileName } from '../../utils/sanitizeFileName';
 import type { IFolderContent, IFolderItem, IFolderResponse, IMediaFireFile, IMediaFireFolder } from './FolderLink.types.ts';
 
