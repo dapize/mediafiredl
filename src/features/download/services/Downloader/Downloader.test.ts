@@ -65,6 +65,21 @@ describe('Downloader', () => {
 			downloader.startProcessing();
 		});
 
+	const setFreeSpace = (free: number) => {
+		const stats = fs.statfsSync(output);
+		return vi.spyOn(fs, 'statfsSync').mockReturnValue({ ...stats, bavail: free, bsize: 1 });
+	};
+
+	const watchBars = (onUpdate: (...changes: unknown[]) => void) => (downloader: Downloader) => {
+		const { multiBar } = downloader['progressBar'];
+		const createBar = multiBar.create.bind(multiBar);
+		vi.spyOn(multiBar, 'create').mockImplementation((...args) => {
+			const bar = createBar(...args);
+			vi.spyOn(bar, 'update').mockImplementation(onUpdate);
+			return bar;
+		});
+	};
+
 	beforeEach(() => {
 		globalThis.fetch = vi.fn(fakeFetch) as Mock;
 		output = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
@@ -331,6 +346,28 @@ describe('Downloader', () => {
 			expect(PartialFile.open(partialPath)?.downloaded).toBe(5000);
 		});
 
+		describe('Final state of the bar', () => {
+			const getFinalBar = async (config: Partial<IDownloaderConfig> = {}) => {
+				const state: { percentage?: number; status?: string } = {};
+				const watch = watchBars((...changes) => Object.assign(state, changes.at(-1)));
+				await download([getLink('two')], config, watch);
+				return { percentage: state.percentage, status: state.status };
+			};
+
+			it('Should show the saved progress When the rest of the file does not fit in the disk', async () => {
+				savePartial('two', 5600);
+				const statfsSync = setFreeSpace(1000);
+				const bar = await getFinalBar();
+				statfsSync.mockRestore();
+				expect(bar).toEqual({ percentage: 80, status: 'failed' });
+			});
+
+			it('Should not show that it is resuming When the partial file has all the bytes and the verification is disabled', async () => {
+				savePartial('two', 7000);
+				expect(await getFinalBar({ verify: false })).toEqual({ percentage: 100, status: undefined });
+			});
+		});
+
 		it('Should download the file once When its link is repeated', async () => {
 			const { downloadedFiles, skippedFiles } = await download([getLink('one'), getLink('one'), 'https://www.mediafire.com/?one']);
 			expect({ downloadedFiles, skippedFiles }).toEqual({ downloadedFiles: 1, skippedFiles: 0 });
@@ -340,10 +377,6 @@ describe('Downloader', () => {
 
 	describe('Disk space', () => {
 		const link = 'https://www.mediafire.com/file/big';
-		const setFreeSpace = (free: number) => {
-			const stats = fs.statfsSync(output);
-			return vi.spyOn(fs, 'statfsSync').mockReturnValue({ ...stats, bavail: free, bsize: 1 });
-		};
 
 		it('Should not start the download When it does not fit in the disk', async () => {
 			const statfsSync = setFreeSpace(FILE_SIZE - 1024);
@@ -481,15 +514,8 @@ describe('Downloader', () => {
 		])('Should show the status in the bar When the file %s', async (_case, hashes, bodies, expected) => {
 			mockServer({ hashes, bodies });
 			const updates: unknown[][] = [];
-			await download([link], {}, (downloader) => {
-				const { multiBar } = downloader['progressBar'];
-				const createBar = multiBar.create.bind(multiBar);
-				vi.spyOn(multiBar, 'create').mockImplementation((...args) => {
-					const bar = createBar(...args);
-					vi.spyOn(bar, 'update').mockImplementation((...payload: unknown[]) => updates.push(payload));
-					return bar;
-				});
-			});
+			const watch = watchBars((...changes) => updates.push(changes));
+			await download([link], {}, watch);
 
 			// The status is the only update that does not have the progress as its first argument
 			const statuses = updates.map(([first]) => first).filter((first) => typeof first === 'object');

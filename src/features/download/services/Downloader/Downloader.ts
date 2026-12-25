@@ -167,6 +167,7 @@ export class Downloader extends Events {
 				this.skippedFiles += 1;
 				return;
 			}
+			if (localFile.partialFile) progressBar.restart(localFile.partialFile.metadata.size, localFile.partialFile.downloaded);
 			const savedUrl = localFile.partialFile?.metadata.directLink ?? '';
 			const url = isMediafireLink(savedUrl) ? savedUrl : (pageUrl ?? (await this.getMetadata(link, file))?.url);
 			if (!url) throw new Error(i18n.__('errors.linkUnavailable'));
@@ -237,8 +238,9 @@ export class Downloader extends Events {
 		}
 
 		this.downloadedFiles += 1;
-		if (!this.verify) return;
-		if (hash) {
+		if (!this.verify) {
+			progressBar.setStatus();
+		} else if (hash) {
 			this.verifiedFiles += 1;
 			progressBar.setStatus('verified', hash.algorithm);
 		} else {

@@ -114,7 +114,7 @@ export class FileTransfer {
 				if (failures > FileTransfer.maxRetries) throw error;
 				this.progressBar.setStatus('reconnecting');
 				await wait(this.retryDelay * 2 ** (failures - 1));
-				this.progressBar.setStatus('resuming');
+				this.progressBar.setStatus(this.received || this.partialFile.downloaded ? 'resuming' : undefined);
 			}
 		}
 	}
@@ -140,6 +140,8 @@ export class FileTransfer {
 	private async receive(): Promise<void> {
 		const controller = new AbortController();
 		const response = await this.request(this.received ? `bytes=${this.received}-` : null, controller);
+		// It is already resumed. The status of a download that starts over is kept, because it explains why
+		if (this.received) this.progressBar.setStatus();
 		// The page only has the rounded size
 		if (!this.received) this.metadata.size = Number(response.headers.get('Content-Length')) || this.metadata.size;
 		const { url: directLink, size } = this.metadata;

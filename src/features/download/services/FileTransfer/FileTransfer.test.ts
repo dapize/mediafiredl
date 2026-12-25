@@ -32,7 +32,7 @@ describe('FileTransfer', () => {
 	let served: Buffer;
 	// What the server does with each request. The remaining ones are answered completely
 	let handlers: Handler[];
-	let statuses: string[];
+	let statuses: (string | undefined)[];
 
 	const sendAll: Handler = (response, data) => response.end(data);
 	const cutAfter =
@@ -100,7 +100,7 @@ describe('FileTransfer', () => {
 
 	const createTransfer = (config: Partial<IFileTransferConfig> = {}) => {
 		const progressBar = new ProgressBar({}).addFile('pack.bin', served.length);
-		vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => statuses.push(String(status)));
+		vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => statuses.push(status));
 		return new FileTransfer({
 			link,
 			filePath: filePath(),
@@ -156,7 +156,15 @@ describe('FileTransfer', () => {
 		await createTransfer().run();
 		expectFinished();
 		expect(ranges).toEqual([undefined, 'bytes=90000-']);
-		expect(statuses).toEqual(['reconnecting', 'resuming']);
+		expect(statuses).toEqual(['reconnecting', 'resuming', undefined]);
+	});
+
+	it('Should not show that it is resuming When the connection is lost before receiving anything', async () => {
+		handlers = [refuse];
+		await createTransfer().run();
+		expectFinished();
+		expect(ranges).toEqual([undefined, undefined]);
+		expect(statuses).toEqual(['reconnecting', undefined]);
 	});
 
 	it('Should continue the download When it is cut before the end of the header', async () => {
@@ -242,6 +250,16 @@ describe('FileTransfer', () => {
 			expect(ranges).toEqual(expectedRanges);
 		});
 
+		it('Should only show that it is resuming until the server continues the download When it is halfway', async () => {
+			const progressBar = new ProgressBar({}).addFile('pack.bin', content.length);
+			const events: unknown[] = [];
+			vi.spyOn(progressBar, 'setStatus').mockImplementation((status) => events.push(status));
+			vi.spyOn(progressBar, 'restart').mockImplementation((_size, downloaded) => events.push(downloaded));
+			vi.spyOn(progressBar, 'update').mockImplementationOnce(() => events.push('received'));
+			await createTransfer({ partialFile: createPartial(100_000), progressBar }).run();
+			expect(events).toEqual(['resuming', 100_000, undefined, 'received']);
+		});
+
 		it('Should only check the size When there is no hash', async () => {
 			const partialFile = createPartial(100_000, content, { hash: null });
 			await createTransfer({ partialFile, metadata: getMetadata({ hash: null }) }).run();
@@ -304,7 +322,7 @@ describe('FileTransfer', () => {
 			await createTransfer({ partialFile }).run();
 			expectFinished();
 			expect(ranges).toEqual(['bytes=0-4095', 'bytes=100000-', undefined]);
-			expect(statuses).toEqual(['resuming', 'retrying']);
+			expect(statuses).toEqual(['resuming', undefined, 'retrying']);
 		});
 	});
 });
