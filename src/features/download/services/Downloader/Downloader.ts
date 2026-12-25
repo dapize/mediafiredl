@@ -191,7 +191,7 @@ export class Downloader extends Events {
 			progressBar.setStatus(error instanceof CorruptedFileError ? 'corrupted' : 'failed');
 			throw error;
 		} finally {
-			progressBar.instance.stop();
+			progressBar.finish();
 		}
 	}
 
@@ -304,10 +304,6 @@ export class Downloader extends Events {
 	}
 
 	public stopProgress() {
-		const { multiBar } = this.progressBar;
-		if (!multiBar.isActive) return;
-		// Draws the final lines, as "stop" only draws the changed ones and trims them counting their color codes as visible text
-		multiBar.update();
-		multiBar.stop();
+		this.progressBar.stop();
 	}
 }

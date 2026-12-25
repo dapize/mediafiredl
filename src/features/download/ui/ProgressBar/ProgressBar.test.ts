@@ -1,26 +1,47 @@
+import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 
 import type { Params } from 'cli-progress';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
 
 import { ProgressBar } from './ProgressBar';
 import type { FileStatus } from './ProgressBar.types';
 
-vi.mock('chalk', async () => {
-	const actual = await vi.importActual<typeof import('chalk')>('chalk');
-	return {
-		...actual,
-		default: actual,
-		white: (str: string) => str,
-		green: (str: string) => str,
-		red: (str: string) => str,
-		yellow: (str: string) => str,
-		magenta: (str: string) => str,
-		cyanBright: (str: string) => str,
-	};
+const colors = vi.hoisted(() => ({ isEnabled: false }));
+
+vi.mock('chalk', () => {
+	const paint = (text: string) => (colors.isEnabled ? `\x1b[32m${text}\x1b[39m` : text);
+	return { default: { white: paint, green: paint, red: paint, yellow: paint, magenta: paint, cyanBright: paint } };
 });
+
+// Lines of a terminal, including the ones pushed to its history when they do not fit in its rows
+const createTerminal = (rows: number, columns: number) => {
+	const lines = [''];
+	let row = 0;
+	let column = 0;
+	const write = (text: string) => {
+		for (const [token, count, action] of text.replaceAll('\x1b', '␛').matchAll(/␛\[\??(\d*)([A-Za-z])|\n|[^␛\n]+/g)) {
+			if (action === 'A') {
+				row = Math.max(0, lines.length - rows, row - Number(count));
+			} else if (action === 'G') {
+				column = 0;
+			} else if (action === 'K' || action === 'J') {
+				lines[row] = count === '2' ? '' : lines[row].slice(0, column);
+				if (action === 'J') lines.fill('', row + 1);
+			} else if (token === '\n') {
+				row += 1;
+				column = 0;
+				if (row === lines.length) lines.push('');
+			} else if (!action) {
+				lines[row] = (lines[row].slice(0, column).padEnd(column) + token + lines[row].slice(column + token.length)).slice(0, columns);
+				column = Math.min(columns, column + token.length);
+			}
+		}
+	};
+	return { lines, write };
+};
 
 const params: Params = {
 	progress: 0.5,
@@ -80,21 +101,6 @@ describe('ProgressBar', () => {
 		const line = stripVTControlCharacters(new ProgressBar({})['formatBar']({}, params, payload));
 		expect(line).toContain(i18n.__(`status.${status}`));
 		expect(line.length).toBeLessThan(80);
-	});
-
-	it('Should not count the previous bytes in the speed When a download is resumed', () => {
-		const now = vi.spyOn(performance, 'now').mockReturnValue(0);
-		const bar = new ProgressBar({}).addFile('pack.zip', 1);
-		const update = vi.spyOn(bar.instance, 'update');
-		const mebibyte = 1024 * 1024;
-
-		bar.restart(100 * mebibyte, 60 * mebibyte);
-		expect(update).toHaveBeenLastCalledWith(60, expect.objectContaining({ percentage: 60, speed: '[0.00 Bytes/s]', eta: '--:--' }));
-
-		now.mockReturnValue(2000);
-		bar.update(80 * mebibyte);
-		now.mockRestore();
-		expect(update).toHaveBeenLastCalledWith(80, expect.objectContaining({ percentage: 80, speed: '[10.00 MiB/s]', eta: '00:00:02' }));
 	});
 
 	it('Should format the progress bar correctly When details are disabled', () => {
@@ -171,6 +177,113 @@ describe('ProgressBar', () => {
 			expect(format(true, 'verified', 100)).toBe(`${name} [####################] 100% [Elap: 00:10] ${status} (SHA256)`);
 			expect(format(false, 'verified', 73)).toBe(`${name} [####################] 100% ${status}`);
 			expect(format(true, 'verified', 73)).toBe(`${name} [####################] 100% ${status}`);
+		});
+	});
+
+	describe('Lines in the terminal', () => {
+		const rows = 5;
+		const columns = 120;
+		const mebibyte = 1024 * 1024;
+		const { isTTY, columns: realColumns } = process.stderr;
+		const verified = `✔ ${i18n.__('status.verified')}`;
+		let terminal: ReturnType<typeof createTerminal>;
+
+		const getLines = () => terminal.lines.filter((line) => line).map((line) => line.replace(/ {2,}/g, ' '));
+
+		const setTerminal = (isActive: boolean) => {
+			process.stderr.isTTY = isActive;
+			process.stderr.columns = columns;
+		};
+
+		beforeEach(() => {
+			// Clock that advances one second each time it is read
+			let time = 0;
+			vi.spyOn(performance, 'now').mockImplementation(() => {
+				time += 1000;
+				return time;
+			});
+			terminal = createTerminal(rows, columns);
+			vi.spyOn(process.stderr, 'write').mockImplementation((text) => {
+				terminal.write(String(text));
+				return true;
+			});
+			setTerminal(true);
+		});
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+			process.stderr.isTTY = isTTY;
+			process.stderr.columns = realColumns;
+			colors.isEnabled = false;
+		});
+
+		it('Should keep one line per file When there are more files than rows', () => {
+			const progressBar = new ProgressBar({});
+			const names = Array.from({ length: rows * 3 }, (_, index) => `file-${index}.txt`);
+			for (const name of names) {
+				const bar = progressBar.addFile(name, mebibyte);
+				bar.update(0);
+				progressBar.multiBar.update();
+				bar.completed();
+				bar.setStatus('verified');
+				bar.finish();
+				progressBar.multiBar.update();
+			}
+			progressBar.stop();
+
+			expect(getLines()).toEqual(names.map((name) => `${name} [####################] 100% [512.00 KiB/s] ${verified}`));
+		});
+
+		it('Should keep the data of a stalled bar When another file finishes', () => {
+			const progressBar = new ProgressBar({});
+			const [stalled, other] = ['stalled.txt', 'other.txt'].map((name) => progressBar.addFile(name, mebibyte));
+			stalled.update(mebibyte / 2);
+			stalled.setStatus('reconnecting');
+			other.update(0);
+			progressBar.multiBar.update();
+			other.completed();
+			other.setStatus('verified');
+			other.finish();
+			const lines = getLines();
+			progressBar.stop();
+
+			expect(lines).toEqual([
+				`other.txt [####################] 100% [341.33 KiB/s] ${verified}`,
+				`stalled.txt [##########----------] 50% [256.00 KiB/s] [ETA: 00:00:02] ↻ ${i18n.__('status.reconnecting')}`,
+			]);
+		});
+
+		it('Should not count the previous bytes in the speed When a download is resumed', () => {
+			const progressBar = new ProgressBar({});
+			const bar = progressBar.addFile('pack.zip', 1);
+			bar.restart(100 * mebibyte, 60 * mebibyte);
+			progressBar.multiBar.update();
+			expect(getLines()).toEqual(['pack.zip [############--------] 60% [0.00 Bytes/s] [ETA: --:--]']);
+
+			bar.update(80 * mebibyte);
+			progressBar.stop();
+			expect(getLines()).toEqual(['pack.zip [################----] 80% [10.00 MiB/s] [ETA: 00:00:02]']);
+		});
+
+		it('Should show the complete lines with colors When the active bars are stopped', () => {
+			colors.isEnabled = true;
+			const progressBar = new ProgressBar({});
+			for (const name of ['one.txt', 'two.txt']) progressBar.addFile(name, mebibyte).update(mebibyte / 2);
+			progressBar.stop();
+
+			expect(getLines()).toEqual(['one.txt', 'two.txt'].map((name) => `${name} [##########----------] 50% [512.00 KiB/s] [ETA: 00:00:01]`));
+			expect(progressBar.multiBar.isActive).toBe(false);
+		});
+
+		it('Should not write anything When the output is not a terminal', () => {
+			setTerminal(false);
+			const progressBar = new ProgressBar({});
+			const [finished] = ['finished.txt', 'active.txt'].map((name) => progressBar.addFile(name, mebibyte));
+			finished.completed();
+			finished.finish();
+			progressBar.stop();
+
+			expect(process.stderr.write).not.toHaveBeenCalled();
 		});
 	});
 });

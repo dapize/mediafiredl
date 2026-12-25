@@ -165,19 +165,33 @@ describe('Downloader', () => {
 		expect(fs.readdirSync(output).sort()).toEqual(['cut (1).bin', 'cut.bin.mfdl']);
 	});
 
-	it('Should draw the bars before stopping them When they are active', () => {
-		const downloader = new Downloader({ concurrencyLimit: 1, bufferSize: 1 });
-		const { multiBar } = downloader['progressBar'];
-		const calls: string[] = [];
-		vi.spyOn(multiBar, 'update').mockImplementation(() => calls.push('update'));
-		vi.spyOn(multiBar, 'stop').mockImplementation(() => calls.push('stop'));
+	it('Should finish the bar of each file When it is downloaded or fails', async () => {
+		const finished: string[] = [];
+		const { downloadedFiles, failedLinks } = await download(
+			['https://www.mediafire.com/file/one', 'https://www.mediafire.com/file/cut'],
+			{},
+			(downloader) => {
+				const progressBar = downloader['progressBar'];
+				const addFile = progressBar.addFile.bind(progressBar);
+				vi.spyOn(progressBar, 'addFile').mockImplementation((fileName, size) => {
+					const bar = addFile(fileName, size);
+					vi.spyOn(bar, 'finish').mockImplementation(() => finished.push(fileName));
+					return bar;
+				});
+			},
+		);
 
-		downloader.stopProgress();
-		expect(calls).toEqual([]);
+		expect({ downloadedFiles, failed: failedLinks.size }).toEqual({ downloadedFiles: 1, failed: 1 });
+		expect(finished.sort()).toEqual(['cut.bin', 'one.bin']);
+	});
 
-		multiBar.isActive = true;
-		downloader.stopProgress();
-		expect(calls).toEqual(['update', 'stop']);
+	it('Should stop the bars When all the files are finished', async () => {
+		const stop = vi.fn();
+		await download(['https://www.mediafire.com/file/one'], {}, (downloader) => {
+			vi.spyOn(downloader['progressBar'], 'stop').mockImplementation(stop);
+		});
+
+		expect(stop).toHaveBeenCalledOnce();
 	});
 
 	describe('Files on disk', () => {

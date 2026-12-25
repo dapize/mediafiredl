@@ -1,5 +1,3 @@
-import type { SingleBar } from 'cli-progress';
-
 import type { HashAlgorithm } from '../../utils/getHashAlgorithm';
 
 export type FileStatus =
@@ -27,5 +25,5 @@ export interface ICustomSingleBar {
 	restart: (totalSize: number, downloaded: number) => void;
 	setFileName: (fileName: string) => void;
 	setStatus: (status?: FileStatus, algorithm?: HashAlgorithm) => void;
-	instance: SingleBar;
+	finish: () => void;
 }

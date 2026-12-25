@@ -14,17 +14,21 @@ export class ProgressBar {
 	private static readonly activeStatuses: FileStatus[] = ['checking', 'resuming', 'reconnecting', 'changed', 'retrying'];
 
 	private details: boolean;
+	private activeBars: Set<ICustomSingleBar>;
 	public multiBar: MultiBar;
 
 	constructor(config: IProgressBarConfig) {
 		this.details = config.details || false;
+		this.activeBars = new Set();
 		this.multiBar = new MultiBar(
 			{
 				hideCursor: true,
-				format: this.formatBar.bind(this),
 				barCompleteChar: '#',
 				barIncompleteChar: '-',
 				autopadding: true,
+				clearOnComplete: true,
+				// Redraws the bars without changes too, as they move to another row when a file finishes
+				forceRedraw: true,
 			},
 			Presets.shades_classic,
 		);
@@ -35,10 +39,15 @@ export class ProgressBar {
 		let startTime = performance.now();
 		let totalSize = initialSize;
 		let previouslyDownloaded = 0;
-		const progressBar = this.multiBar.create(100, 0);
+		let line = '';
+		const format: Options['format'] = (options, params, payload) => {
+			line = this.formatBar(options, params, payload);
+			return line;
+		};
+		const progressBar = this.multiBar.create(100, 0, undefined, { format });
 		progressBar.setTotal(totalSize);
 
-		return {
+		const bar: ICustomSingleBar = {
 			update: (downloaded: number) => {
 				const elapsedTime = performance.now() - startTime;
 				const elapsedFormated = convertMsToTime(elapsedTime);
@@ -58,7 +67,6 @@ export class ProgressBar {
 					fileName,
 				});
 			},
-			instance: progressBar,
 			completed() {
 				this.update(totalSize);
 			},
@@ -75,7 +83,24 @@ export class ProgressBar {
 			setStatus: (status?: FileStatus, algorithm?: HashAlgorithm) => {
 				progressBar.update({ status, algorithm });
 			},
+			// Replaces the bar with a fixed line above the active ones, as the bars that do not fit in the terminal are repeated in its history
+			finish: () => {
+				this.activeBars.delete(bar);
+				if (!this.multiBar.isActive) return;
+				// Updates the line with the final state of the file
+				this.multiBar.update();
+				this.multiBar.log(`${line}\x1b[K\n`);
+				this.multiBar.remove(progressBar);
+			},
 		};
+		this.activeBars.add(bar);
+		return bar;
+	}
+
+	public stop() {
+		if (!this.multiBar.isActive) return;
+		for (const bar of this.activeBars) bar.finish();
+		this.multiBar.stop();
 	}
 
 	private formatBar(_options: Options, params: Params, payload: IPayloadFormatBar) {
