@@ -15,6 +15,7 @@ import { headerSize } from '../../helpers/partialFormat';
 import { ProgressBar } from '../../ui/ProgressBar';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
+import { SpeedLimiter } from '../SpeedLimiter';
 import { FileTransfer } from './FileTransfer';
 import type { IFileTransferConfig } from './FileTransfer.types';
 
@@ -108,6 +109,7 @@ describe('FileTransfer', () => {
 			progressBar,
 			headers: { 'User-Agent': 'test' },
 			bufferSize: 1,
+			speedLimiter: new SpeedLimiter(0),
 			retryDelay: 1,
 			stallTimeout: 100,
 			getMetadata: async () => getMetadata(),
@@ -178,6 +180,46 @@ describe('FileTransfer', () => {
 		await createTransfer().run();
 		expectFinished();
 		expect(ranges).toEqual([undefined, 'bytes=50000-']);
+	});
+
+	describe('Maximum speed', () => {
+		it('Should not reconnect When the limit makes it wait longer than the timeout without data', async () => {
+			const startTime = performance.now();
+			await createTransfer({ speedLimiter: new SpeedLimiter(400_000) }).run();
+			expectFinished();
+			expect(performance.now() - startTime).toBeGreaterThan(350);
+			expect(ranges).toEqual([undefined]);
+			expect(statuses).toEqual([]);
+		});
+
+		it('Should continue the download When the connection is lost', async () => {
+			handlers = [cutAfter(90_000)];
+			await createTransfer({ speedLimiter: new SpeedLimiter(2_000_000) }).run();
+			expectFinished();
+			expect(ranges).toHaveLength(2);
+			expect(statuses[0]).toBe('reconnecting');
+		});
+
+		it('Should reconnect When the server stops sending data', async () => {
+			handlers = [stallAfter(50_000)];
+			await createTransfer({ speedLimiter: new SpeedLimiter(2_000_000) }).run();
+			expectFinished();
+			expect(ranges).toEqual([undefined, 'bytes=50000-']);
+		});
+
+		it('Should continue its partial file When it is halfway', async () => {
+			await createTransfer({ partialFile: createPartial(100_000), speedLimiter: new SpeedLimiter(2_000_000) }).run();
+			expectFinished();
+			expect(ranges).toEqual(['bytes=0-4095', 'bytes=100000-']);
+		});
+
+		it('Should finish the file When each share is less than a byte', async () => {
+			served = content.subarray(0, 20);
+			const speedLimiter = new SpeedLimiter(0);
+			vi.spyOn(speedLimiter, 'take').mockResolvedValue(0.4);
+			await createTransfer({ speedLimiter }).run();
+			expectFinished(served);
+		});
 	});
 
 	it('Should finish the download When there are many cuts but it advances', async () => {

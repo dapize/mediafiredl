@@ -108,6 +108,16 @@ describe('Downloader', () => {
 		expect([...failedLinks.keys()]).toEqual([brokenLink]);
 	});
 
+	it('Should share the maximum speed among the downloads When there are several', async () => {
+		const startTime = performance.now();
+		const links = ['https://www.mediafire.com/file/one', 'https://www.mediafire.com/file/two'];
+		const { downloadedFiles } = await download(links, { maxSpeed: FILE_SIZE * 4 });
+
+		expect(downloadedFiles).toBe(2);
+		// Half a second for both files, except for the first share
+		expect(performance.now() - startTime).toBeGreaterThan(350);
+	});
+
 	it('Should report the link and keep the partial file When the connection is lost', async () => {
 		const cutLink = 'https://www.mediafire.com/file/cut';
 		const { downloadedFiles, failedLinks } = await download([cutLink]);

@@ -20,6 +20,7 @@ program
 	.argument('[links...]', i18n.__('arguments.links'))
 	.option('-o, --output <path>', i18n.__('arguments.output'), './')
 	.option('-m, --max-downloads <number>', i18n.__('arguments.maxDownloads'), '2')
+	.option('-s, --max-speed <speed>', i18n.__('arguments.maxSpeed'))
 	.option('-i, --input-file <path>', i18n.__('arguments.inputFile'))
 	.option('-d, --details', i18n.__('arguments.details'), false)
 	.option('--inspect', i18n.__('arguments.inspect'), false)

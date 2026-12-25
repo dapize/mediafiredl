@@ -8,6 +8,7 @@ export interface IDownloaderConfig {
 	inspect?: boolean;
 	beautify?: boolean;
 	bufferSize: number;
+	maxSpeed?: number;
 	verify?: boolean;
 	retryDelay?: number;
 	stallTimeout?: number;

@@ -1,0 +1,1 @@
+export { parseSpeed } from './parseSpeed';

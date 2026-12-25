@@ -11,12 +11,14 @@ import { Downloader, type IDownloaderResult } from './services/Downloader';
 import { HeadersHandler } from './services/HeadersHandler';
 import { renderContinueHint } from './ui/renderContinueHint';
 import { checkAndCreateFolder } from './utils/checkAndCreateFolder';
+import { parseSpeed } from './utils/parseSpeed';
 
 export const download = async (
 	args: string[],
 	options: {
 		output: string;
 		maxDownloads: string;
+		maxSpeed?: string;
 		inputFile?: string;
 		inspect?: boolean;
 		beautify?: boolean;
@@ -27,7 +29,18 @@ export const download = async (
 		verify: boolean;
 	},
 ) => {
-	const { maxDownloads, inputFile, details, inspect, beautify, headersFile, exportDefaultHeaders, bufferSize, verify } = options;
+	const {
+		maxDownloads,
+		maxSpeed = '0',
+		inputFile,
+		details,
+		inspect,
+		beautify,
+		headersFile,
+		exportDefaultHeaders,
+		bufferSize,
+		verify,
+	} = options;
 
 	try {
 		if (exportDefaultHeaders !== undefined) {
@@ -46,6 +59,8 @@ export const download = async (
 		if (Number.isNaN(maxDownloadsNum) || maxDownloadsNum < 1) {
 			throw new Error(i18n.__('errors.invalidMaxDownloads', { value: maxDownloads }));
 		}
+		const maxTotalSpeed = parseSpeed(maxSpeed);
+		if (maxTotalSpeed === null) throw new Error(i18n.__('errors.invalidSpeed', { value: maxSpeed }));
 		const maxBufferSize = parseInt(bufferSize, 10);
 		if (Number.isNaN(maxBufferSize) || maxBufferSize < 1) {
 			throw new Error(i18n.__('errors.invalidBufferSize', { value: bufferSize }));
@@ -57,6 +72,7 @@ export const download = async (
 			inspect,
 			beautify,
 			bufferSize: maxBufferSize,
+			maxSpeed: maxTotalSpeed,
 			verify,
 		});
 

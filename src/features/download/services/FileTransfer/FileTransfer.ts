@@ -13,6 +13,7 @@ import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import { withStallTimeout } from '../../utils/withStallTimeout';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
+import type { SpeedLimiter } from '../SpeedLimiter';
 import { CorruptedFileError } from './CorruptedFileError';
 import type { IFileTransferConfig } from './FileTransfer.types';
 import { OutdatedFileError } from './OutdatedFileError';
@@ -29,6 +30,8 @@ export class FileTransfer {
 	private progressBar: ICustomSingleBar;
 	private headers: IHeaders;
 	private bufferSize: number;
+	private speedLimiter: SpeedLimiter;
+	private allowedBytes: number;
 	private retryDelay: number;
 	private stallTimeout: number;
 	private getMetadata: () => Promise<IFileMetadata | null>;
@@ -43,6 +46,8 @@ export class FileTransfer {
 		this.progressBar = config.progressBar;
 		this.headers = config.headers;
 		this.bufferSize = config.bufferSize;
+		this.speedLimiter = config.speedLimiter;
+		this.allowedBytes = 0;
 		this.retryDelay = config.retryDelay ?? 1000;
 		this.stallTimeout = config.stallTimeout ?? 30_000;
 		this.getMetadata = config.getMetadata;
@@ -169,17 +174,32 @@ export class FileTransfer {
 			while (true) {
 				const { done, value } = await this.waitForData(reader.read(), controller);
 				if (done) return;
-				this.hasher?.update(value);
-				const startBytes = value.subarray(0, Math.max(0, headerSize - this.received));
-				if (startBytes.length) this.start = Buffer.concat([this.start, startBytes]);
-				this.received += value.length;
-				this.progressBar.update(this.received);
-				if (startBytes.length < value.length) yield value.subarray(startBytes.length);
+				for await (const chunk of this.limitSpeed(value)) {
+					this.hasher?.update(chunk);
+					const startBytes = chunk.subarray(0, Math.max(0, headerSize - this.received));
+					if (startBytes.length) this.start = Buffer.concat([this.start, startBytes]);
+					this.received += chunk.length;
+					this.progressBar.update(this.received);
+					if (startBytes.length < chunk.length) yield chunk.subarray(startBytes.length);
+				}
 			}
 		} catch (error) {
 			onLostConnection(this.createLostConnection(error));
 		} finally {
 			controller.abort();
+		}
+	}
+
+	// Splits the data into the chunks that the maximum speed allows at each moment
+	private async *limitSpeed(data: Uint8Array): AsyncGenerator<Uint8Array> {
+		let pending = data;
+		while (pending.length) {
+			// Adds the fraction of a byte left from the previous chunk
+			while (this.allowedBytes < 1) this.allowedBytes += await this.speedLimiter.take();
+			const chunk = pending.subarray(0, this.allowedBytes);
+			this.allowedBytes -= chunk.length;
+			pending = pending.subarray(chunk.length);
+			yield chunk;
 		}
 	}
 

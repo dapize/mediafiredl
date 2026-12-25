@@ -21,6 +21,7 @@ import { CorruptedFileError, FileTransfer } from '../FileTransfer';
 import { FolderLink } from '../FolderLink';
 import { type ILocalFile, LocalFiles } from '../LocalFiles';
 import { PartialFile } from '../PartialFile';
+import { SpeedLimiter } from '../SpeedLimiter';
 import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types';
 
 export class Downloader extends Events {
@@ -43,6 +44,7 @@ export class Downloader extends Events {
 	private beautify: boolean;
 	private currentHeaders: IHeaders;
 	private bufferSize: number;
+	private speedLimiter: SpeedLimiter;
 	private retryDelay?: number;
 	private stallTimeout?: number;
 
@@ -67,6 +69,7 @@ export class Downloader extends Events {
 		this.verify = config.verify ?? true;
 		this.currentHeaders = downloadHeaders;
 		this.bufferSize = config.bufferSize;
+		this.speedLimiter = new SpeedLimiter(config.maxSpeed ?? 0);
 		this.retryDelay = config.retryDelay;
 		this.stallTimeout = config.stallTimeout;
 	}
@@ -227,6 +230,7 @@ export class Downloader extends Events {
 				progressBar,
 				headers: this.currentHeaders,
 				bufferSize: this.bufferSize,
+				speedLimiter: this.speedLimiter,
 				retryDelay: this.retryDelay,
 				stallTimeout: this.stallTimeout,
 				getMetadata: () => this.getMetadata(link),
