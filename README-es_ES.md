@@ -13,6 +13,7 @@ Descarga archivos y carpetas de mediafire.com desde la terminal. Un programa sim
 - 📂 **Archivos, carpetas y listas:** descarga enlaces sueltos, carpetas completas con sus subcarpetas o todos los enlaces de un archivo de texto.
 - ⏯️ **Reanuda:** continúa las descargas interrumpidas y reintenta si se corta la conexión.
 - ✅ **Comprueba:** compara cada archivo con el hash que guarda MediaFire.
+- 🚀 **Aprovecha tu línea:** descarga cada archivo con varias conexiones, cada una con una parte distinta.
 - 🎚️ **A tu ritmo:** elige cuántas descargas hace a la vez y a qué velocidad.
 - 🎒 **Portable:** es un solo ejecutable para Linux, Windows y macOS, con mensajes en español e inglés.
 
@@ -156,10 +157,32 @@ También puedes continuar un solo archivo con su `.mfdl`, aunque lo hayas copiad
 
 - El archivo termina en la carpeta donde está el `.mfdl`, aunque uses `-o`.
 - Si se corta la conexión, se reintenta hasta 5 veces seguidas sin perder lo descargado.
+- Si se corta la luz o el programa se cierra a la fuerza, solo se vuelve a descargar lo último que recibió, normalmente un segundo.
 - Si el archivo cambió en MediaFire, la descarga empieza de cero.
-- El límite de velocidad no se guarda en el `.mfdl`: indícalo otra vez.
+- El límite de velocidad y el número de conexiones no se guardan en el `.mfdl`: indícalos otra vez.
+- El tamaño del `.mfdl` no indica cuánto falta, porque sus partes no llegan en orden.
 
 > El `.mfdl` contiene el enlace de MediaFire y el enlace directo, pero nunca tus [encabezados](#usar-tus-propios-encabezados-http).
+
+Un `.mfdl` también se puede continuar con otra versión de **mediafiredl**:
+
+- **Si es de una versión anterior**, se adapta solo, sin perder nada, y se te avisa al terminar.
+- **Si es de una versión más nueva** que la tuya y no puede continuarlo, no se modifica: verás un aviso para [actualizar](#-actualizar), y los demás enlaces continúan.
+
+> La versión 0.8.0 no puede continuar los `.mfdl` de las siguientes. Si repites el enlace con ella, vacía el `.mfdl` y empieza de cero.
+
+### Elegir el número de conexiones
+
+Cada archivo se descarga con hasta 4 conexiones a la vez, cada una con una parte distinta. Usa `-n` para cambiarlo, entre 1 y 16:
+
+```bash
+./mediafiredl -n 8 https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+- Es el máximo **por archivo**: con `-m 2 -n 4` puede haber hasta 8 conexiones abiertas.
+- Las partes son de 16 MiB, así que un archivo más pequeño usa una sola conexión.
+- Se nota más con archivos grandes descargados de uno en uno. Si una sola conexión ya llena tu línea, no irá más rápido.
+- Con `-n 1`, cada archivo se descarga con una sola conexión.
 
 ### Limitar la velocidad
 
@@ -250,6 +273,7 @@ Para desactivar la comprobación, usa `--no-verify`:
 | `-i`, `--input-file <ruta>`       | Descarga los enlaces de un [archivo de texto](#descargar-una-lista-de-enlaces)                         |                 |
 | `-o`, `--output <ruta>`           | [Carpeta](#elegir-dónde-se-guardan-los-archivos) donde se guardan los archivos                         | Carpeta actual  |
 | `-m`, `--max-downloads <número>`  | Descargas a la vez                                                                                     | `2`             |
+| `-n`, `--connections <número>`    | [Conexiones por archivo](#elegir-el-número-de-conexiones), entre 1 y 16                                | `4`             |
 | `-s`, `--max-speed <velocidad>`   | [Velocidad máxima](#limitar-la-velocidad) entre todas las descargas                                    | Sin límite      |
 | `-d`, `--details`                 | Muestra también el tamaño descargado, el tiempo transcurrido y el tipo de hash                         |                 |
 | `--no-verify`                     | No [comprueba la integridad](#-comprobar-la-integridad) de los archivos                                |                 |
@@ -268,6 +292,7 @@ Y un comando, `upgrade`, para [actualizar el programa](#-actualizar).
 | Estado                          | Significado                                                         |
 | ------------------------------- | ------------------------------------------------------------------- |
 | `↻ Comprobando`, `↻ Conectando` | Mira si ya tienes el archivo y pide su descarga a MediaFire         |
+| `↻ Comprobando`, al 100 %       | Ya lo descargó y está terminando de calcular su hash                |
 | `↻ Reanudando`                  | Continúa una descarga que quedó a medias                            |
 | `↻ Reconectando`                | Se perdió la conexión y lo está reintentando                        |
 | `↻ Nueva versión`               | El archivo cambió en MediaFire y empieza de cero                    |

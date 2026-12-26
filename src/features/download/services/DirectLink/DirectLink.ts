@@ -57,7 +57,7 @@ export class DirectLink {
 		// Total size of the file, also included in the rejection of a range that is after its end
 		const size = response.headers.get('Content-Range')?.split('/')[1];
 		if (size && Number(size) !== this.metadata.size) throw new OutdatedFileError({ size: Number(size) });
-		// Does not renew the direct link, as the limit is for all the ones of the file
+		// Does not renew the direct link, which is still valid for the connections that MediaFire already admitted
 		if (response.status === 429) throw this.createResponseError(response);
 		return response;
 	}

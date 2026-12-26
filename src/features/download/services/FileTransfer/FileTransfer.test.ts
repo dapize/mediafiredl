@@ -1,9 +1,12 @@
+import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { type PassThrough, Writable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -304,6 +307,18 @@ describe('FileTransfer', () => {
 		await expect(createTransfer({ partialFile }).run()).rejects.toThrow('ENOSPC');
 		expect(ranges).toHaveLength(2);
 		expect(PartialFile.open(partialPath())?.downloaded).toBe(50_000);
+	});
+
+	it('Should show that it is checking the file When the hash takes longer than the download', async () => {
+		const partialFile = createPartial(0);
+		const read = partialFile.read.bind(partialFile);
+		vi.spyOn(partialFile, 'read').mockImplementationOnce(async (...args) => {
+			await new Promise((resolve) => setTimeout(resolve, 700));
+			return await read(...args);
+		});
+		await createTransfer({ partialFile }).run();
+		expectFinished();
+		expect(statuses).toEqual(['connecting', undefined, 'checking']);
 	});
 
 	it('Should not replace a file When the final path is another one', async () => {
@@ -692,6 +707,40 @@ describe('FileTransfer', () => {
 			await createSeveral({ getMetadata: renew }).run();
 			expectFinished(newContent);
 			expect(statuses).toEqual(['connecting', undefined, 'changed']);
+		});
+
+		it('Should have saved only what is on the disk When the program is killed', async () => {
+			answerAll((response, data) => response.write(data.subarray(0, 10_000)));
+			const config = {
+				link,
+				filePath: filePath(),
+				metadata: getMetadata(),
+				partialFile: null,
+				headers: {},
+				connections: 4,
+				blockSize,
+				bufferSize: 1,
+			};
+			const script = `
+				import { FileTransfer } from ${JSON.stringify(path.join(import.meta.dirname, 'index.ts'))};
+				import { SpeedLimiter } from ${JSON.stringify(path.join(import.meta.dirname, '..', 'SpeedLimiter', 'index.ts'))};
+				const progressBar = { completed() {}, update() {}, restart() {}, setFileName() {}, setStatus() {}, finish() {} };
+				new FileTransfer({ ...${JSON.stringify(config)}, progressBar, speedLimiter: new SpeedLimiter(0) }).run();
+			`;
+			const program = spawn(process.execPath, ['-e', script], { stdio: 'ignore' });
+			const closed = once(program, 'close');
+			await vi.waitUntil(() => PartialFile.open(partialPath())?.received.length === 4, { timeout: 4000 });
+			program.kill('SIGKILL');
+			await closed;
+
+			const partialFile = PartialFile.open(partialPath()) as PartialFile;
+			const saved = fs.readFileSync(partialPath());
+			for (const [start, end] of partialFile.received) {
+				expect(saved.subarray(start, end).equals(content.subarray(start, end))).toBe(true);
+			}
+			handlers = [];
+			await createSeveral({ partialFile }).run();
+			expectFinished();
 		});
 
 		it('Should respect the maximum speed When all of them are receiving', async () => {

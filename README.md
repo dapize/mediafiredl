@@ -13,6 +13,7 @@ Download files and folders from mediafire.com in your terminal. A simple but ver
 - 📂 **Files, folders and lists:** download single links, whole folders with their subfolders, or every link in a text file.
 - ⏯️ **Resumes:** continues interrupted downloads and tries again if the connection is lost.
 - ✅ **Checks:** compares each file with the hash that MediaFire keeps.
+- 🚀 **Makes the most of your line:** downloads each file with several connections, each one with a different part.
 - 🎚️ **At your own pace:** choose how many downloads run at once and how fast.
 - 🎒 **Portable:** a single executable for Linux, Windows and macOS, with messages in Spanish and English.
 
@@ -156,10 +157,32 @@ You can also continue a single file with its `.mfdl`, even if you copied it to a
 
 - The file ends up in the folder where the `.mfdl` is, even if you use `-o`.
 - If the connection is lost, it tries again up to 5 times in a row without losing what was downloaded.
+- If there is a power cut or the program is forced to close, only the last data it received is downloaded again, usually one second.
 - If the file changed on MediaFire, the download starts over.
-- The speed limit is not saved in the `.mfdl`: set it again.
+- The speed limit and the number of connections are not saved in the `.mfdl`: set them again.
+- The size of the `.mfdl` does not tell how much is left, because its parts do not arrive in order.
 
 > The `.mfdl` contains the MediaFire link and the direct link, but never your [headers](#use-your-own-http-headers).
+
+A `.mfdl` can also be continued with another version of **mediafiredl**:
+
+- **If it is from a previous version**, it is adapted automatically, without losing anything, and you are told at the end.
+- **If it is from a newer version** than yours and it cannot be continued, it is not modified: you will see a message to [upgrade](#-upgrade), and the other links continue.
+
+> Version 0.8.0 cannot continue the `.mfdl` files of the later ones. If you repeat the link with it, it empties the `.mfdl` and starts over.
+
+### Choose the number of connections
+
+Each file is downloaded with up to 4 connections at once, each one with a different part. Use `-n` to change it, between 1 and 16:
+
+```bash
+./mediafiredl -n 8 https://www.mediafire.com/file/aaa/video.mp4/file
+```
+
+- It is the maximum **per file**: with `-m 2 -n 4` there can be up to 8 open connections.
+- The parts are of 16 MiB, so a smaller file uses a single connection.
+- It is most noticeable with large files downloaded one at a time. If a single connection already fills your line, it will not be faster.
+- With `-n 1`, each file is downloaded with a single connection.
 
 ### Limit the speed
 
@@ -250,6 +273,7 @@ To turn the check off, use `--no-verify`:
 | `-i`, `--input-file <path>`       | Downloads the links in a [text file](#download-a-list-of-links)                                        |                 |
 | `-o`, `--output <path>`           | [Folder](#choose-where-the-files-are-saved) where the files are saved                                  | Current folder  |
 | `-m`, `--max-downloads <number>`  | Downloads at once                                                                                      | `2`             |
+| `-n`, `--connections <number>`    | [Connections per file](#choose-the-number-of-connections), between 1 and 16                            | `4`             |
 | `-s`, `--max-speed <speed>`       | [Maximum speed](#limit-the-speed) of all the downloads together                                        | No limit        |
 | `-d`, `--details`                 | Also shows the downloaded size, the elapsed time and the type of hash                                  |                 |
 | `--no-verify`                     | Does not [check the integrity](#-integrity-check) of the files                                         |                 |
@@ -268,6 +292,7 @@ And one command, `upgrade`, to [upgrade the program](#-upgrade).
 | Status                       | Meaning                                                                  |
 | ---------------------------- | ------------------------------------------------------------------------ |
 | `↻ Checking`, `↻ Connecting` | Looks for the file on your disk and requests its download from MediaFire |
+| `↻ Checking`, at 100%        | It is already downloaded and its hash is being finished                  |
 | `↻ Resuming`                 | Continues an unfinished download                                         |
 | `↻ Reconnecting`             | The connection was lost and it is trying again                           |
 | `↻ New version`              | The file changed on MediaFire and it starts over                         |
