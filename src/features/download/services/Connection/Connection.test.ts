@@ -1,3 +1,5 @@
+import process from 'node:process';
+
 import { describe, expect, it } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
@@ -39,6 +41,21 @@ describe('Connection', () => {
 		await expect(data).rejects.toThrow(i18n.__('errors.noData'));
 		expect(connection.isReplaced).toBe(true);
 		expect(performance.now() - startTime).toBeLessThan(90);
+	});
+
+	it('Should be closed at once, without warnings in the terminal, When it was already waiting longer than the new time', async () => {
+		const warnings: string[] = [];
+		const saveWarning = ({ name }: Error) => warnings.push(name);
+		process.on('warning', saveWarning);
+		const connection = new Connection(5000);
+		const data = connection.waitForData(waitUntilAborted(connection.signal));
+		await wait(40);
+		connection.replaceAfter(10);
+		await expect(data).rejects.toThrow(i18n.__('errors.noData'));
+		await wait(10);
+		process.off('warning', saveWarning);
+		expect(connection.isReplaced).toBe(true);
+		expect(warnings).toEqual([]);
 	});
 
 	it('Should not count as replaced When its usual time is shorter', async () => {

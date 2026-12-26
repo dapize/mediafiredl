@@ -1,6 +1,6 @@
+import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import type { IBlock } from '../BlockTransfer';
 import type { IDirectLinkConfig } from '../DirectLink';
-import type { ICustomSingleBar } from '../../ui/ProgressBar';
 import type { PartialFile } from '../PartialFile';
 import type { ILinkSpeed, SpeedLimiter } from '../SpeedLimiter';
 

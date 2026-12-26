@@ -52,7 +52,7 @@ export class Connection {
 				this.isReplaced = isReplaceable;
 				this.controller.abort(new Error(i18n.__('errors.noData')));
 			},
-			waitingSince + timeout - performance.now(),
+			Math.max(0, waitingSince + timeout - performance.now()),
 		);
 	}
 }

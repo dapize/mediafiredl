@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import { i18n } from '@i18n/i18n';
 
@@ -17,9 +17,6 @@ import {
 import { type ByteRange, getMissingRanges, getRangesSize, joinRanges } from '../../utils/byteRanges';
 import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import type { IPartialWrite } from './PartialFile.types';
-
-const flushToDisk = (file: number): Promise<void> => promisify(fs.fsync)(file);
-const readFromDisk = promisify(fs.read);
 
 // A download in progress: a header with its metadata and its progress, and the received bytes in the same position as in the real file
 export class PartialFile {
@@ -156,13 +153,14 @@ export class PartialFile {
 	// Reads a part of the real file that is already received, and returns the number of bytes
 	public async read(buffer: Buffer, position: number): Promise<number> {
 		if (position < headerSize) return this.firstBytes.copy(buffer, 0, position, this.firstBytesSize);
-		const { bytesRead } = await readFromDisk(this.file as number, buffer, 0, buffer.length, position);
+		const { bytesRead } = await promisify(fs.read)(this.file as number, buffer, 0, buffer.length, position);
 		return bytesRead;
 	}
 
+	// Each stream opens the file on its own, as a failed one closes its descriptor, which the other connections and the progress still need
 	public createWriteStream(position: number): fs.WriteStream {
 		const start = Math.max(headerSize, position);
-		const stream = fs.createWriteStream(this.path, { fd: this.file as number, start, autoClose: false });
+		const stream = fs.createWriteStream(this.path, { flags: 'r+', start });
 		this.writes.add({ start, stream });
 		return stream;
 	}
@@ -214,7 +212,7 @@ export class PartialFile {
 	// Ensures that the received bytes are on the disk before saving them as such, so that a power cut never leaves progress without its data
 	private async save(file: number): Promise<void> {
 		const { received } = this;
-		await flushToDisk(file);
+		await promisify(fs.fsync)(file);
 		this.writeHeader(file, received);
 	}
 

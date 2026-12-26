@@ -555,6 +555,23 @@ describe('FileTransfer', () => {
 			expect(values.at(-1)).toBe(content.length);
 		});
 
+		it('Should show the whole size, without counting its start twice, When a partial file finishes', async () => {
+			const progressBar = new ProgressBar({}).addFile('pack.bin', content.length);
+			const update = vi.spyOn(progressBar, 'update').mockImplementation(() => {});
+			await createSeveral({ partialFile: createPartial(100_000), progressBar }).run();
+			expect(Math.max(...update.mock.calls.map(([value]) => value))).toBe(content.length);
+		});
+
+		it('Should not write the previous progress to the new file When it starts over', async () => {
+			const partialFile = createPartial(100_000, content, { hash: null });
+			const saveNow = vi.spyOn(partialFile, 'saveNow');
+			served = randomBytes(170_000);
+			await createSeveral({ partialFile, metadata: getMetadata({ hash: null }) }).run();
+			partialFile.saveNow();
+			expect(saveNow).toHaveBeenCalledOnce();
+			expectFinished(served);
+		});
+
 		it('Should continue only the block of the lost connection When the others are receiving', async () => {
 			answerAll((response, data, request) => {
 				if (isFirstBlock(request)) return cutAfter(10_000)(response, data, request);
@@ -651,6 +668,26 @@ describe('FileTransfer', () => {
 			});
 			await expect(createSeveral({ partialFile, stallTimeout: 5000 }).run()).rejects.toThrow('ENOSPC');
 			expect(ranges).toHaveLength(4);
+			expect(PartialFile.open(partialPath())?.received).toEqual([
+				[headerSize, 10_000],
+				[30_000, 40_000],
+				[90_000, 100_000],
+			]);
+		});
+
+		it('Should keep the reason and what the others wrote When the write to the disk fails', async () => {
+			const partialFile = createPartial(0);
+			const createWriteStream = partialFile.createWriteStream.bind(partialFile);
+			vi.spyOn(partialFile, 'createWriteStream').mockImplementation((position) => {
+				const stream = createWriteStream(position);
+				if (position === 60_000) stream._write = (_chunk, _encoding, callback) => callback(new Error('ENOSPC'));
+				return stream;
+			});
+			answerAll((response, data, request) => {
+				if (request.headers.range === blockRanges[2]) setTimeout(() => response.end(data), 30);
+				else response.write(data.subarray(0, 10_000));
+			});
+			await expect(createSeveral({ partialFile, stallTimeout: 5000 }).run()).rejects.toThrow('ENOSPC');
 			expect(PartialFile.open(partialPath())?.received).toEqual([
 				[headerSize, 10_000],
 				[30_000, 40_000],
@@ -762,7 +799,7 @@ describe('FileTransfer', () => {
 			const startTime = performance.now();
 			// Ten seconds for the file
 			await expect(createSeveral({ partialFile, speedLimiter: new SpeedLimiter(20_000) }).run()).rejects.toThrow('ENOSPC');
-			expect(performance.now() - startTime).toBeLessThan(5000);
+			expect(performance.now() - startTime).toBeLessThan(2000);
 		});
 
 		it('Should share the memory of the download among all of them', async () => {
@@ -860,6 +897,17 @@ describe('FileTransfer', () => {
 				expectFinished();
 				expect(ranges).toEqual([undefined, 'bytes=50000-']);
 				expect(statuses).toEqual(['connecting', undefined]);
+			});
+
+			it('Should wait the usual time When there are more blocks to take', async () => {
+				answerAll((response, data, request) => {
+					if (!isFirstBlock(request)) return setTimeout(() => response.end(data), 40);
+					response.write(data.subarray(0, 10_000));
+					setTimeout(() => response.end(data.subarray(10_000)), 120);
+				});
+				await createSeveral({ connections: 2, stallTimeout: 5000, replaceTimeout: 50 }).run();
+				expectFinished();
+				expect(getSortedRanges()).toEqual([...blockRanges].sort());
 			});
 
 			it('Should wait the usual time When there is a single connection', async () => {
