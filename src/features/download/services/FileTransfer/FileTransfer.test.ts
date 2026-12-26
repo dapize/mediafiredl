@@ -4,7 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Writable } from 'node:stream';
+import { type PassThrough, Writable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -692,6 +692,41 @@ describe('FileTransfer', () => {
 			await createSeveral({ getMetadata: renew }).run();
 			expectFinished(newContent);
 			expect(statuses).toEqual(['connecting', undefined, 'changed']);
+		});
+
+		it('Should respect the maximum speed When all of them are receiving', async () => {
+			const startTime = performance.now();
+			await createSeveral({ speedLimiter: new SpeedLimiter(400_000) }).run();
+			expectFinished();
+			// Half a second for the file, except for the first share
+			expect(performance.now() - startTime).toBeGreaterThan(350);
+			expect(getSortedRanges()).toEqual([...blockRanges].sort());
+		});
+
+		it('Should stop at once When one of them fails and the others are waiting because of the speed', async () => {
+			const partialFile = createPartial(0);
+			const createWriteStream = partialFile.createWriteStream.bind(partialFile);
+			vi.spyOn(partialFile, 'createWriteStream').mockImplementation((position) => {
+				if (position) return createWriteStream(position);
+				return new Writable({ write: (_chunk, _encoding, callback) => callback(new Error('ENOSPC')) }) as fs.WriteStream;
+			});
+			const startTime = performance.now();
+			// Ten seconds for the file
+			await expect(createSeveral({ partialFile, speedLimiter: new SpeedLimiter(20_000) }).run()).rejects.toThrow('ENOSPC');
+			expect(performance.now() - startTime).toBeLessThan(5000);
+		});
+
+		it('Should share the memory of the download among all of them', async () => {
+			const partialFile = createPartial(0);
+			const sizes: number[] = [];
+			const createWriteStream = partialFile.createWriteStream.bind(partialFile);
+			vi.spyOn(partialFile, 'createWriteStream').mockImplementation((position) => {
+				const stream = createWriteStream(position);
+				stream.once('pipe', (buffer: PassThrough) => sizes.push(buffer.writableHighWaterMark));
+				return stream;
+			});
+			await createSeveral({ partialFile, bufferSize: 8 }).run();
+			expect(new Set(sizes)).toEqual(new Set([2 * 1024 ** 2]));
 		});
 
 		describe('Limit of connections of MediaFire', () => {

@@ -766,6 +766,16 @@ describe('Downloader', () => {
 			});
 		});
 
+		it('Should need the space of the gaps When the partial file has them', async () => {
+			// Only has the last bytes, so it already has the size of the whole file
+			const header = serializeHeader(getPartialMetadata('two'), [[6900, 7000]]);
+			fs.writeFileSync(path.join(output, 'two.bin.mfdl'), Buffer.concat([header, files.two.slice(headerSize)]));
+			const statfsSync = setFreeSpace(5000);
+			const { failedLinks } = await download([getLink('two')]);
+			statfsSync.mockRestore();
+			expect([...failedLinks.values()]).toEqual([i18n.__('errors.notEnoughSpace', { missing: '1.86 KiB' })]);
+		});
+
 		it('Should download the file once When its link is repeated', async () => {
 			const { downloadedFiles, skippedFiles } = await download([getLink('one'), getLink('one'), 'https://www.mediafire.com/?one']);
 			expect({ downloadedFiles, skippedFiles }).toEqual({ downloadedFiles: 1, skippedFiles: 0 });

@@ -1,6 +1,6 @@
 import type { DirectLink } from '../DirectLink';
+import type { FileSpeed } from '../FileSpeed';
 import type { PartialFile } from '../PartialFile';
-import type { ILinkSpeed, SpeedLimiter } from '../SpeedLimiter';
 
 // Part of a file that a single connection receives. Its position advances with the data, so that another connection can continue it
 export interface IBlock {
@@ -19,8 +19,7 @@ export interface IBlockTransferConfig {
 	directLink: DirectLink;
 	partialFile: PartialFile;
 	bufferSize: number;
-	speedLimiter: SpeedLimiter;
-	linkSpeed?: ILinkSpeed;
+	speed: FileSpeed;
 	stallTimeout: number;
 	onConnected: () => void;
 	onData: (bytes: number) => void;

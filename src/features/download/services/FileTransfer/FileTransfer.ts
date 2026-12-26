@@ -9,8 +9,8 @@ import { BlockTransfer, type IBlock } from '../BlockTransfer';
 import { DirectLink, OutdatedFileError, RetryableError, TooManyRequestsError } from '../DirectLink';
 import { FileHasher } from '../FileHasher';
 import type { IFileMetadata } from '../FileLink';
+import { FileSpeed } from '../FileSpeed';
 import { PartialFile } from '../PartialFile';
-import type { ILinkSpeed, SpeedLimiter } from '../SpeedLimiter';
 import { CorruptedFileError } from './CorruptedFileError';
 import type { IFileConnection, IFileTransferConfig } from './FileTransfer.types';
 
@@ -31,8 +31,7 @@ export class FileTransfer {
 	private maxConnections: number;
 	private blockSize: number;
 	private bufferSize: number;
-	private speedLimiter: SpeedLimiter;
-	private linkSpeed?: ILinkSpeed;
+	private speed: FileSpeed;
 	private retryDelay: number;
 	private stallTimeout: number;
 	private replaceTimeout: number;
@@ -52,8 +51,7 @@ export class FileTransfer {
 		this.maxConnections = config.connections;
 		this.blockSize = config.connections > 1 ? (config.blockSize ?? FileTransfer.blockSize) : Number.POSITIVE_INFINITY;
 		this.bufferSize = config.bufferSize * 1024 ** 2;
-		this.speedLimiter = config.speedLimiter;
-		this.linkSpeed = config.linkSpeed;
+		this.speed = new FileSpeed(config.speedLimiter, config.linkSpeed);
 		this.retryDelay = config.retryDelay ?? 1000;
 		this.stallTimeout = config.stallTimeout ?? 30_000;
 		this.replaceTimeout = config.replaceTimeout ?? 5000;
@@ -229,8 +227,7 @@ export class FileTransfer {
 			directLink: this.directLink,
 			partialFile: this.partialFile,
 			bufferSize,
-			speedLimiter: this.speedLimiter,
-			linkSpeed: this.linkSpeed,
+			speed: this.speed,
 			stallTimeout: this.stallTimeout,
 			onConnected: () => this.showReceiving(connection),
 			onData: (bytes) => {

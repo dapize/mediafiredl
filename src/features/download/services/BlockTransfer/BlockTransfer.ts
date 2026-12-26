@@ -100,11 +100,10 @@ export class BlockTransfer {
 	}
 
 	private async *limitSpeed(data: Uint8Array): AsyncGenerator<Uint8Array> {
-		const { speedLimiter, linkSpeed } = this.config;
 		let pending = data;
 		while (pending.length) {
 			// Accumulates the shares, including the fraction of a byte left, until they allow at least one byte
-			while (this.allowedBytes < 1) this.allowedBytes += await speedLimiter.take(linkSpeed);
+			while (this.allowedBytes < 1) this.allowedBytes += await this.config.speed.take();
 			this.connection.signal.throwIfAborted();
 			const chunk = pending.subarray(0, this.allowedBytes);
 			this.allowedBytes -= chunk.length;
