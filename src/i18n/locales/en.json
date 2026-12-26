@@ -63,6 +63,7 @@
 		"linkUnavailable": "The link is no longer available",
 		"notEnoughSpace": "Not enough disk space: {{{missing}}} more are needed",
 		"invalidPartial": "The file does not exist or is not an unfinished download of mediafiredl",
+		"newerPartial": "{{{fileName}}} was saved with mediafiredl {{{version}}} and your version ({{{currentVersion}}}) cannot continue it. Upgrade with: {{{command}}}",
 		"emptyResponse": "Empty response for",
 		"gettingFolderKey": "Error getting the folder key",
 		"invalidBufferSize": "Invalid buffer size number: {{{value}}}",
@@ -98,6 +99,10 @@
 	"foundFiles": {
 		"one": "%s file",
 		"other": "%s files"
+	},
+	"convertedFiles": {
+		"one": "%s unfinished download from mediafiredl {{{version}}} was adapted to your version ({{{currentVersion}}}).",
+		"other": "%s unfinished downloads from mediafiredl {{{version}}} were adapted to your version ({{{currentVersion}}})."
 	},
 	"alreadyDownloaded": {
 		"one": "Already downloaded: %s file",

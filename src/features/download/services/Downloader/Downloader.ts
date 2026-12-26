@@ -24,7 +24,7 @@ import { FileLink, type IFileMetadata } from '../FileLink';
 import { CorruptedFileError, FileTransfer } from '../FileTransfer';
 import { FolderLink } from '../FolderLink';
 import { type ILocalFile, LocalFiles } from '../LocalFiles';
-import { PartialFile } from '../PartialFile';
+import { NewerPartialError, PartialFile } from '../PartialFile';
 import { RequestLimiter } from '../RequestLimiter';
 import { SpeedLimiter } from '../SpeedLimiter';
 import type { IDownloaderConfig, IDownloaderResult, ILinkQueue, IMetadata, IQueueItem } from './Downloader.types';
@@ -37,6 +37,7 @@ export class Downloader extends Events {
 	private linkQueue: ILinkQueue[];
 	private addedLinks: Set<string>;
 	private partialPaths: Set<string>;
+	private transfers: Set<FileTransfer>;
 	private linksProcessing: Set<Promise<void>>;
 	private scanningFolders: Set<ILinkQueue>;
 	private scanLine: IScanLine | null;
@@ -47,6 +48,7 @@ export class Downloader extends Events {
 	private verifiedFiles: number;
 	private unverifiedFiles: Set<string>;
 	private skippedFiles: number;
+	private convertedFiles: Map<string, number>;
 	private localFiles: LocalFiles;
 	private diskSpace: DiskSpace;
 	private verify: boolean;
@@ -68,6 +70,7 @@ export class Downloader extends Events {
 		this.linkQueue = [];
 		this.addedLinks = new Set();
 		this.partialPaths = new Set();
+		this.transfers = new Set();
 		this.linksProcessing = new Set();
 		this.scanningFolders = new Set();
 		this.scanLine = null;
@@ -78,6 +81,7 @@ export class Downloader extends Events {
 		this.verifiedFiles = 0;
 		this.unverifiedFiles = new Set();
 		this.skippedFiles = 0;
+		this.convertedFiles = new Map();
 		this.localFiles = new LocalFiles();
 		this.diskSpace = new DiskSpace();
 		this.verify = config.verify ?? true;
@@ -109,6 +113,11 @@ export class Downloader extends Events {
 
 	public getPartialPaths(): string[] {
 		return [...this.partialPaths].filter((partialPath) => fs.existsSync(partialPath));
+	}
+
+	// Saves the progress of the downloads that are still active, before the immediate exit of the program
+	public savePartialFiles(): void {
+		for (const transfer of this.transfers) transfer.saveNow();
 	}
 
 	private getSpeedOptions(speed: string): Pick<IQueueItem, 'linkSpeed' | 'invalidSpeed'> {
@@ -196,8 +205,11 @@ export class Downloader extends Events {
 
 	private async processLink(item: ILinkQueue): Promise<void> {
 		if (item.invalidSpeed) throw new Error(i18n.__('errors.invalidSpeed', { value: item.invalidSpeed }));
-		// Rejects the paths of invalid partial files, as the valid ones are in the queue with their link
-		if (isPartialPath(item.link)) throw new Error(i18n.__('errors.invalidPartial'));
+		// Rejects the paths of the partial files that cannot continue, as the others are in the queue with their link
+		if (isPartialPath(item.link)) {
+			const newerVersion = PartialFile.getNewerVersion(path.resolve(item.link));
+			throw newerVersion === null ? new Error(i18n.__('errors.invalidPartial')) : new NewerPartialError(item.link, newerVersion);
+		}
 		return await this.processFileLink(item);
 	}
 
@@ -301,10 +313,13 @@ export class Downloader extends Events {
 		const { filePath, partialFile } = localFile;
 		const hash = metadata.hash ?? (this.verify && partialFile ? partialFile.metadata.hash : null);
 		const partialPath = partialFile?.path ?? `${filePath}${partialExtension}`;
-		const releaseSpace = this.reserveSpace(metadata.size, partialPath);
+		let transfer: FileTransfer | undefined;
+		const releaseSpace = this.reserveSpace(path.dirname(partialPath), () => {
+			return metadata.size - (transfer?.downloaded ?? partialFile?.downloaded ?? 0);
+		});
 		this.partialPaths.add(partialPath);
 		try {
-			const transfer = new FileTransfer({
+			transfer = new FileTransfer({
 				link,
 				filePath,
 				metadata: { ...metadata, hash },
@@ -318,9 +333,12 @@ export class Downloader extends Events {
 				stallTimeout: this.stallTimeout,
 				getMetadata: () => this.getMetadata(new FileLink(link)),
 			});
+			this.transfers.add(transfer);
 			await transfer.run();
 		} finally {
+			if (transfer) this.transfers.delete(transfer);
 			releaseSpace();
+			if (partialFile?.convertedFrom) this.addConvertedFile(partialFile.convertedFrom);
 		}
 
 		this.downloadedFiles += 1;
@@ -335,10 +353,13 @@ export class Downloader extends Events {
 		}
 	}
 
-	private reserveSpace(size: number, partialPath: string): () => void {
-		const folder = path.dirname(partialPath);
+	private addConvertedFile(version: string): void {
+		this.convertedFiles.set(version, (this.convertedFiles.get(version) ?? 0) + 1);
+	}
+
+	private reserveSpace(folder: string, getPending: () => number): () => void {
 		checkAndCreateFolder(folder);
-		return this.diskSpace.reserve(folder, () => size - (fs.statSync(partialPath, { throwIfNoEntry: false })?.size ?? 0));
+		return this.diskSpace.reserve(folder, getPending);
 	}
 
 	private async *getFolderContent({ link, output, linkSpeed, counts }: ILinkQueue): AsyncGenerator<ILinkQueue[], void> {
@@ -367,6 +388,7 @@ export class Downloader extends Events {
 			invalidLinks: this.invalidLinks,
 			failedLinks: this.failedLinks,
 			partialPaths: this.getPartialPaths(),
+			convertedFiles: this.convertedFiles,
 		};
 		this.emit('completed', result);
 	}

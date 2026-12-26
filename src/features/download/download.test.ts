@@ -8,10 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
 
+import packageJson from '../../../package.json' with { type: 'json' };
 import { download } from './download';
 import type { IDownloaderResult } from './services/Downloader';
 
-const mocks = vi.hoisted((): { partialPaths: string[]; downloader?: Events } => ({ partialPaths: [] }));
+const mocks = vi.hoisted((): { partialPaths: string[]; events: string[]; downloader?: Events } => ({ partialPaths: [], events: [] }));
 
 vi.mock('./services/Downloader', () => ({
 	Downloader: class extends Events {
@@ -22,6 +23,9 @@ vi.mock('./services/Downloader', () => ({
 		addLinks() {}
 		startProcessing() {}
 		stopProgress() {}
+		savePartialFiles() {
+			mocks.events.push('saved');
+		}
 		getPartialPaths() {
 			return mocks.partialPaths;
 		}
@@ -46,6 +50,7 @@ describe('download', () => {
 	beforeEach(() => {
 		temporalFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'mediafiredl-'));
 		mocks.partialPaths = [];
+		mocks.events = [];
 		vi.spyOn(console, 'log').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		vi.spyOn(process, 'exit').mockImplementation((() => {}) as typeof process.exit);
@@ -74,6 +79,13 @@ describe('download', () => {
 		expect(getHint()).toBe(expected);
 	});
 
+	it('Should save the downloads before exiting When it is cancelled', async () => {
+		vi.mocked(process.exit).mockImplementation((() => mocks.events.push('exit')) as unknown as typeof process.exit);
+		await download([file], options);
+		cancel();
+		expect(mocks.events).toEqual(['saved', 'exit']);
+	});
+
 	it('Should suggest the same command When it cancels a list with a single link', async () => {
 		const inputFile = path.join(temporalFolder, 'list.txt');
 		fs.writeFileSync(inputFile, file);
@@ -88,21 +100,37 @@ describe('download', () => {
 		expect(getHint()).toBeUndefined();
 	});
 
-	it.each([
-		[[], undefined],
-		[[partialPath], repeat],
-	])('Should suggest a command only if there are partial files When the downloads fail with %j', async (partialPaths, expected) => {
-		await download([folder], options);
+	const complete = (changes: Partial<IDownloaderResult>) => {
 		const result: IDownloaderResult = {
 			downloadedFiles: 0,
 			verifiedFiles: 0,
 			unverifiedFiles: new Set(),
 			skippedFiles: 0,
 			invalidLinks: new Set(),
-			failedLinks: new Map([[file, 'error']]),
-			partialPaths,
+			failedLinks: new Map(),
+			partialPaths: [],
+			convertedFiles: new Map(),
+			...changes,
 		};
 		mocks.downloader?.emit('completed', result);
+	};
+
+	it.each([
+		[[], undefined],
+		[[partialPath], repeat],
+	])('Should suggest a command only if there are partial files When the downloads fail with %j', async (partialPaths, expected) => {
+		await download([folder], options);
+		complete({ failedLinks: new Map([[file, 'error']]), partialPaths });
 		expect(getHint()).toBe(expected);
+	});
+
+	it.each([
+		[1, 'one'],
+		[3, 'other'],
+	])('Should tell that they were adapted to this version When there are %i partial files of a previous one', async (count, form) => {
+		await download([folder], options);
+		complete({ downloadedFiles: count, verifiedFiles: count, convertedFiles: new Map([['0.8.0', count]]) });
+		const text = i18n.__(`convertedFiles.${form}`, { version: '0.8.0', currentVersion: packageJson.version }).replace('%s', String(count));
+		expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes(text))).toHaveLength(1);
 	});
 });

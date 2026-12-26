@@ -23,6 +23,8 @@ export interface IDownloaderResult {
 	invalidLinks: Set<string>;
 	failedLinks: Map<string, string>;
 	partialPaths: string[];
+	// Number of partial files adapted to the current format, by the version of mediafiredl that saved them
+	convertedFiles: Map<string, number>;
 }
 
 export interface IQueueItem extends IFolderItem {

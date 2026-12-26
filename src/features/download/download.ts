@@ -6,6 +6,7 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
+import packageJson from '../../../package.json' with { type: 'json' };
 import { isFolderLink } from './helpers/isFolderLink';
 import { readLinksFromFile } from './helpers/readLinksFromFile';
 import { splitLinkSpeed } from './helpers/splitLinkSpeed';
@@ -92,7 +93,8 @@ export const download = async (
 		downloader.addLinks(links, output);
 		downloader.startProcessing();
 		downloader.on('completed', (result: IDownloaderResult) => {
-			const { downloadedFiles, verifiedFiles, unverifiedFiles, skippedFiles, invalidLinks, failedLinks, partialPaths } = result;
+			const { downloadedFiles, verifiedFiles, unverifiedFiles, skippedFiles, invalidLinks, failedLinks, partialPaths, convertedFiles } =
+				result;
 			if (!inspect && downloadedFiles) {
 				const completedTitle = chalk.white.bgGreen(i18n.__('messages.downloadCompleted'));
 				console.log(`\n${completedTitle}`);
@@ -102,6 +104,11 @@ export const download = async (
 				}
 			}
 			if (skippedFiles) console.log(`${downloadedFiles ? '' : '\n'}${chalk.green(i18n.__n('alreadyDownloaded', skippedFiles))}`);
+			if (convertedFiles.size) {
+				const currentVersion = packageJson.version;
+				const texts = [...convertedFiles].map(([version, count]) => i18n.__n('convertedFiles', count, { version, currentVersion }));
+				console.log(`${downloadedFiles || skippedFiles ? '' : '\n'}${chalk.cyanBright(texts.join('\n'))}`);
+			}
 			if (unverifiedFiles.size) {
 				const unverifiedTitle = chalk.white.bgYellow(i18n.__('status.unverified'));
 				console.log(`\n${unverifiedTitle}:\n${[...unverifiedFiles].join('\n')}`);
@@ -120,6 +127,7 @@ export const download = async (
 		});
 		process.once('SIGINT', () => {
 			downloader.stopProgress();
+			downloader.savePartialFiles();
 			console.log(i18n.__('messages.operationCancelled'));
 			const partialPaths = downloader.getPartialPaths();
 			// Includes the folders and lists without partial files, as they still have files to download

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@i18n/i18n';
 
 import type { IFileHash } from '../../helpers/parseFileInfo';
-import { headerSize } from '../../helpers/partialFormat';
+import { headerSize, serializeHeader } from '../../helpers/partialFormat';
 import { ProgressBar } from '../../ui/ProgressBar';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
@@ -126,9 +126,10 @@ describe('FileTransfer', () => {
 
 	const createPartial = (downloaded: number, data: Buffer = content, metadata: Partial<IFileMetadata> = {}): PartialFile => {
 		const { url, ...file } = getMetadata({ size: data.length, hash: getHash(data), ...metadata });
-		const partialFile = PartialFile.create(filePath(), { ...file, link, directLink: url, quickKey: null, startedAt: '' });
-		fs.appendFileSync(partialPath(), data.subarray(headerSize, downloaded));
-		return partialFile;
+		const partialMetadata = { ...file, link, directLink: url, quickKey: null, startedAt: '' };
+		const header = serializeHeader(partialMetadata, downloaded ? [[headerSize, downloaded]] : []);
+		fs.writeFileSync(partialPath(), Buffer.concat([header, data.subarray(headerSize, downloaded)]));
+		return PartialFile.open(partialPath()) as PartialFile;
 	};
 
 	const expectFinished = (data: Buffer = content) => {

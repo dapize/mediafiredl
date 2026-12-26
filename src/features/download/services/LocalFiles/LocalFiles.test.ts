@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IFileHash, IFileInfo } from '../../helpers/parseFileInfo';
-import { PartialFile } from '../PartialFile';
+import { NewerPartialError, PartialFile } from '../PartialFile';
 import { LocalFiles } from './LocalFiles';
 
 describe('LocalFiles', () => {
@@ -71,6 +71,37 @@ describe('LocalFiles', () => {
 	it('Should use the same name When the partial file has no header', async () => {
 		fs.writeFileSync(path.join(folder, 'pack.png.mfdl'), '');
 		expect(await find(new LocalFiles(), link)).toEqual(['pack.png', 'new']);
+	});
+
+	describe('Newer partial file', () => {
+		const saveNewer = (fileName: string) => save(`${fileName}.mfdl`, 'MFDL 3\n1.0.0\n{}\n');
+
+		it.each(['pack.png', 'pack (1).png'])('Should reject the link without changing the file When it is called %s', async (fileName) => {
+			saveNewer(fileName);
+			const { message } = new NewerPartialError(`${fileName}.mfdl`, '1.0.0');
+			await expect(find(new LocalFiles(), link)).rejects.toThrow(message);
+			expect(message).toContain(`${fileName}.mfdl`);
+			expect(fs.readFileSync(path.join(folder, `${fileName}.mfdl`), 'utf8')).toBe('MFDL 3\n1.0.0\n{}\n');
+		});
+
+		it('Should continue the partial file of the link When there is also a newer one', async () => {
+			saveNewer('pack.png');
+			createPartial('pack (1).png', link);
+			expect(await find(new LocalFiles(), link)).toEqual(['pack (1).png', 'partial']);
+		});
+
+		it('Should find the complete file When there is also a newer one', async () => {
+			save('pack.png');
+			saveNewer('pack.png');
+			expect(await find(new LocalFiles(), link)).toEqual(['pack.png', 'complete']);
+		});
+
+		it('Should not use its name When a partial file needs another one', async () => {
+			createPartial('pack.png', link);
+			save('pack.png', 'my own file');
+			saveNewer('pack (1).png');
+			expect(await find(new LocalFiles(), link)).toEqual(['pack (2).png', 'partial']);
+		});
 	});
 
 	it('Should find the complete file When it has the same size and hash', async () => {

@@ -7,7 +7,7 @@ import type { IFileInfo } from '../../helpers/parseFileInfo';
 import { partialExtension } from '../../helpers/partialFormat';
 import { getFileHash } from '../../utils/getFileHash';
 import { getUniquePath } from '../../utils/getUniquePath';
-import { PartialFile } from '../PartialFile';
+import { NewerPartialError, PartialFile } from '../PartialFile';
 import type { ILocalFile } from './LocalFiles.types';
 
 // Resolves the path of each file according to the content of the disk, without overwriting existing files
@@ -59,14 +59,24 @@ export class LocalFiles {
 	}
 
 	private findPartialFile(link: string, wantedPath: string): PartialFile | null {
-		for (const copyPath of getCopyPaths(wantedPath)) {
-			const partialFile = this.usedPaths.has(copyPath) ? null : PartialFile.open(`${copyPath}${partialExtension}`);
+		const partialPaths = getCopyPaths(wantedPath)
+			.filter((copyPath) => !this.usedPaths.has(copyPath))
+			.map((copyPath) => `${copyPath}${partialExtension}`);
+		for (const partialPath of partialPaths) {
+			const partialFile = PartialFile.open(partialPath);
 			if (partialFile && getLinkId(partialFile.metadata.link) === getLinkId(link)) return partialFile;
+		}
+		// Rejects the link if any of them is from a newer version, as it can be its own one: the link that it has inside is unknown
+		for (const partialPath of partialPaths) {
+			const newerVersion = PartialFile.getNewerVersion(partialPath);
+			if (newerVersion !== null) throw new NewerPartialError(partialPath, newerVersion);
 		}
 		return null;
 	}
 
 	private isTaken(filePath: string): boolean {
-		return this.usedPaths.has(filePath) || fs.existsSync(filePath) || PartialFile.open(`${filePath}${partialExtension}`) !== null;
+		const partialPath = `${filePath}${partialExtension}`;
+		if (this.usedPaths.has(filePath) || fs.existsSync(filePath)) return true;
+		return PartialFile.open(partialPath) !== null || PartialFile.getNewerVersion(partialPath) !== null;
 	}
 }

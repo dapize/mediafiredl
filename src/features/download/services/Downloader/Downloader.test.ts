@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import { i18n } from '@i18n/i18n';
 
-import { PartialFile } from '../PartialFile';
+import { headerSize, type IPartialMetadata, serializeHeader } from '../../helpers/partialFormat';
+import { NewerPartialError, PartialFile } from '../PartialFile';
 import { SpeedLimiter } from '../SpeedLimiter';
 import { Downloader } from './Downloader';
 import type { IDownloaderConfig, IDownloaderResult } from './Downloader.types';
@@ -338,8 +339,8 @@ describe('Downloader', () => {
 		const cutLink = 'https://www.mediafire.com/file/cut';
 		await download([cutLink]);
 		const partialPath = path.join(output, 'cut.bin.mfdl');
-		const { size: downloaded } = fs.statSync(partialPath);
-		expect(PartialFile.open(partialPath)?.metadata.link).toBe(cutLink);
+		const { metadata, downloaded } = PartialFile.open(partialPath) as PartialFile;
+		expect(metadata.link).toBe(cutLink);
 
 		const ranges: (string | null)[] = [];
 		globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
@@ -462,9 +463,9 @@ describe('Downloader', () => {
 			fs.mkdirSync(folder, { recursive: true });
 			fs.writeFileSync(path.join(folder, `${name}.bin`), files[name]);
 		};
-		const savePartial = (name: string, downloaded: number) => {
+		const getPartialMetadata = (name: string): IPartialMetadata => {
 			const { hash: value, size, filename: fileName } = getApiFile(name);
-			PartialFile.create(path.join(output, `${name}.bin`), {
+			return {
 				link: getLink(name),
 				directLink: `https://download1.mediafire.com/${name}`,
 				quickKey: name,
@@ -472,8 +473,18 @@ describe('Downloader', () => {
 				size: Number(size),
 				hash: { algorithm: 'sha256', value },
 				startedAt: '',
-			});
-			fs.appendFileSync(path.join(output, `${name}.bin.mfdl`), files[name].slice(4096, downloaded));
+			};
+		};
+		const savePartial = (name: string, downloaded: number, changes: Partial<IPartialMetadata> = {}) => {
+			const header = serializeHeader({ ...getPartialMetadata(name), ...changes }, [[headerSize, downloaded]]);
+			const data = files[name].slice(headerSize, downloaded);
+			fs.writeFileSync(path.join(output, `${name}.bin.mfdl`), Buffer.concat([header, data]));
+		};
+		// Partial file of the version 0.8.0
+		const savePrevious = (name: string, downloaded: number) => {
+			const header = Buffer.alloc(headerSize);
+			header.write(`MFDL 1\n${JSON.stringify(getPartialMetadata(name))}\n`);
+			fs.writeFileSync(path.join(output, `${name}.bin.mfdl`), Buffer.concat([header, files[name].slice(headerSize, downloaded)]));
 		};
 		const expectAllFiles = (folder = output) => {
 			expect(fs.readdirSync(folder).sort()).toEqual(['one.bin', 'three.bin', 'two.bin']);
@@ -570,21 +581,99 @@ describe('Downloader', () => {
 		});
 
 		it('Should not send anything to other servers When the partial file was manipulated', async () => {
-			savePartial('two', 5000);
-			const partialPath = path.join(output, 'two.bin.mfdl');
-			const partialFile = PartialFile.open(partialPath) as PartialFile;
-			partialFile.update({ directLink: 'https://example.com/two' });
-			await download([partialPath]);
+			savePartial('two', 5000, { directLink: 'https://example.com/two' });
+			await download([path.join(output, 'two.bin.mfdl')]);
 			expect(vi.mocked(globalThis.fetch).mock.calls.map(([url]) => new URL(String(url)).hostname)).not.toContain('example.com');
 			expect(fs.readdirSync(output)).toEqual(['two.bin']);
 
-			savePartial('three', 5000);
+			savePartial('three', 5000, { link: 'https://example.com/three' });
 			const otherPath = path.join(output, 'three.bin.mfdl');
-			PartialFile.open(otherPath)?.update({ link: 'https://example.com/three' });
 			requests = [];
 			const { failedLinks } = await download([otherPath]);
 			expect([...failedLinks.keys()]).toEqual([otherPath]);
 			expect(requests).toEqual([]);
+		});
+
+		describe('Partial files of other versions', () => {
+			it('Should continue and count them When they are from a previous version', async () => {
+				savePrevious('one', 5000);
+				savePrevious('two', 7000);
+				savePartial('three', 5000);
+				const { downloadedFiles, verifiedFiles, convertedFiles } = await download([
+					getLink('one'),
+					path.join(output, 'two.bin.mfdl'),
+					getLink('three'),
+				]);
+				expect({ downloadedFiles, verifiedFiles }).toEqual({ downloadedFiles: 3, verifiedFiles: 3 });
+				expect([...convertedFiles]).toEqual([['0.8.0', 2]]);
+				expect(requests).toContain('file one 5000');
+				expectAllFiles();
+			});
+
+			it('Should not count them When they start over because the file changed', async () => {
+				savePrevious('one', 5000);
+				files.one = new Uint8Array(6000).fill(9);
+				const { downloadedFiles, convertedFiles } = await download([getLink('one')]);
+				files.one = new Uint8Array(6000).fill(1);
+				expect({ downloadedFiles, converted: convertedFiles.size }).toEqual({ downloadedFiles: 1, converted: 0 });
+			});
+
+			it('Should not change them When they are inspected', async () => {
+				savePrevious('one', 5000);
+				const partialPath = path.join(output, 'one.bin.mfdl');
+				const content = fs.readFileSync(partialPath);
+				const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+				await download([partialPath], { inspect: true });
+				expect(JSON.parse(log.mock.calls[0][0]).fileName).toBe('one.bin');
+				log.mockRestore();
+				expect(fs.readFileSync(partialPath).equals(content)).toBe(true);
+			});
+
+			it.each([
+				['its path is used', false, () => path.join(output, 'one.bin.mfdl')],
+				['its link is repeated', false, () => getLink('one')],
+				['it is inspected', true, () => path.join(output, 'one.bin.mfdl')],
+			])('Should explain it and continue the others When one is from a newer version and %s', async (_case, inspect, getEntry) => {
+				const content = 'MFDL 3\n1.0.0\n{}\n';
+				const partialPath = path.join(output, 'one.bin.mfdl');
+				fs.writeFileSync(partialPath, content);
+				const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+				const { failedLinks, partialPaths, downloadedFiles } = await download([getEntry(), getLink('two')], { inspect });
+				log.mockRestore();
+				expect([...failedLinks]).toEqual([[getEntry(), new NewerPartialError(partialPath, '1.0.0').message]]);
+				expect(partialPaths).toEqual([]);
+				expect(downloadedFiles).toBe(inspect ? 0 : 1);
+				expect(fs.readFileSync(partialPath, 'utf8')).toBe(content);
+			});
+		});
+
+		it('Should save the progress of the active downloads When the program is going to exit', async () => {
+			const answer = vi.mocked(globalThis.fetch).getMockImplementation() as unknown as typeof fakeFetch;
+			const partialPath = path.join(output, 'two.bin.mfdl');
+			const released = Promise.withResolvers<void>();
+			globalThis.fetch = vi.fn(async (url: string, options: RequestInit = {}) => {
+				if (!url.includes('download1') || options.method === 'HEAD') return answer(url, options);
+				const body = new ReadableStream({
+					async start(controller) {
+						controller.enqueue(files.two.slice(0, 6000));
+						await released.promise;
+						controller.enqueue(files.two.slice(6000));
+						controller.close();
+					},
+				});
+				return new Response(body, { headers: { 'Content-Length': String(files.two.length) } });
+			}) as Mock;
+			let downloaded: number | undefined;
+			await download([getLink('two')], {}, async (downloader) => {
+				await vi.waitUntil(() => {
+					downloader.savePartialFiles();
+					return PartialFile.open(partialPath)?.downloaded;
+				});
+				downloaded = PartialFile.open(partialPath)?.downloaded;
+				released.resolve();
+			});
+			expect(downloaded).toBe(6000);
+			expect(fs.readdirSync(output)).toEqual(['two.bin']);
 		});
 
 		it('Should return the partial files to continue When their download fails', async () => {

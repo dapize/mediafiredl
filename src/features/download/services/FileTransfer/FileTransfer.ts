@@ -59,19 +59,28 @@ export class FileTransfer {
 		this.partialFile = config.partialFile ?? this.createPartialFile(config.filePath);
 	}
 
+	public get downloaded(): number {
+		return this.partialFile.downloaded;
+	}
+
 	public async run(): Promise<void> {
 		try {
 			const isIntact = (await this.download()) || (await this.downloadAgain());
 			if (!isIntact) throw new CorruptedFileError(path.basename(this.filePath));
 		} finally {
+			await this.partialFile.stop();
 			this.partialFile.deleteIfEmpty();
 		}
+	}
+
+	public saveNow(): void {
+		this.partialFile.saveNow();
 	}
 
 	private async download(): Promise<boolean> {
 		const { hash, size } = this.partialFile.metadata;
 		if (this.isOutdated(hash)) {
-			this.startOverChanged();
+			await this.startOverChanged();
 		} else if (this.partialFile.downloaded) {
 			this.metadata.size = size;
 			this.setStatus('resuming');
@@ -87,12 +96,14 @@ export class FileTransfer {
 		const current = await this.getMetadata();
 		if (!current) throw new Error(i18n.__('errors.linkUnavailable'));
 		this.metadata = { ...current, hash: current.hash ?? this.metadata.hash };
-		this.startOver();
+		await this.startOver();
 		return await this.complete();
 	}
 
 	private async complete(): Promise<boolean> {
+		this.partialFile.start();
 		await this.receiveAll();
+		await this.partialFile.stop();
 		if (this.hasher && this.hasher.digest('hex') !== this.metadata.hash?.value) {
 			this.partialFile.delete();
 			return false;
@@ -115,7 +126,8 @@ export class FileTransfer {
 			} catch (error) {
 				controller.abort();
 				if (error instanceof OutdatedFileError) {
-					this.startOverChanged();
+					await this.startOverChanged();
+					this.partialFile.start();
 					continue;
 				}
 				if (!(error instanceof RetryableError)) throw error;
@@ -279,8 +291,8 @@ export class FileTransfer {
 		return Boolean(hash && this.metadata.hash && hash.value !== this.metadata.hash.value);
 	}
 
-	private startOverChanged(): void {
-		this.startOver();
+	private async startOverChanged(): Promise<void> {
+		await this.startOver();
 		this.setStatus('changed');
 	}
 
@@ -289,7 +301,8 @@ export class FileTransfer {
 		this.progressBar.setStatus(status);
 	}
 
-	private startOver(): void {
+	private async startOver(): Promise<void> {
+		await this.partialFile.stop();
 		this.partialFile = this.createPartialFile(this.partialFile.filePath);
 		this.resetReceived();
 		this.progressBar.restart(this.metadata.size, 0);
