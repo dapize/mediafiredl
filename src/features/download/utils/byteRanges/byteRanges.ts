@@ -23,4 +23,17 @@ export const getMissingRanges = (ranges: ByteRange[], size: number): ByteRange[]
 	return missing;
 };
 
+// Divides the ranges at the multiples of a size, so that no part exceeds it
+export const splitRanges = (ranges: ByteRange[], size: number): ByteRange[] => {
+	return ranges.flatMap(([start, end]) => {
+		const parts: ByteRange[] = [];
+		for (let position = start; position < end; ) {
+			const partEnd = Math.min((Math.floor(position / size) + 1) * size, end);
+			parts.push([position, partEnd]);
+			position = partEnd;
+		}
+		return parts;
+	});
+};
+
 export const getRangesSize = (ranges: ByteRange[]): number => ranges.reduce((total, [start, end]) => total + end - start, 0);

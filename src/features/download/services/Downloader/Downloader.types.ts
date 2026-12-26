@@ -5,6 +5,7 @@ import type { ILinkSpeed } from '../SpeedLimiter';
 
 export interface IDownloaderConfig {
 	concurrencyLimit: number;
+	connections: number;
 	details?: boolean;
 	inspect?: boolean;
 	beautify?: boolean;

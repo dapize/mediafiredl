@@ -1,0 +1,1 @@
+export { FileHasher } from './FileHasher';

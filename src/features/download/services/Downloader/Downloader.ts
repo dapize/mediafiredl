@@ -33,6 +33,7 @@ export class Downloader extends Events {
 	private static readonly maxScans = 8;
 
 	private concurrencyLimit: number;
+	private connections: number;
 	private progressBar: ProgressBar;
 	private linkQueue: ILinkQueue[];
 	private addedLinks: Set<string>;
@@ -64,6 +65,7 @@ export class Downloader extends Events {
 	constructor(config: IDownloaderConfig) {
 		super();
 		this.concurrencyLimit = config.concurrencyLimit;
+		this.connections = config.connections;
 		this.progressBar = new ProgressBar({ details: config.details });
 		this.beautify = config.beautify || false;
 		this.inspect = config.inspect || false;
@@ -326,6 +328,7 @@ export class Downloader extends Events {
 				partialFile,
 				progressBar,
 				headers: this.currentHeaders,
+				connections: this.connections,
 				bufferSize: this.bufferSize,
 				speedLimiter: this.speedLimiter,
 				linkSpeed,

@@ -4,7 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { Readable, Writable } from 'node:stream';
+import { Writable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import { i18n } from '@i18n/i18n';
 import type { IFileHash } from '../../helpers/parseFileInfo';
 import { headerSize, serializeHeader } from '../../helpers/partialFormat';
 import { ProgressBar } from '../../ui/ProgressBar';
+import type { ByteRange } from '../../utils/byteRanges';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
 import { SpeedLimiter } from '../SpeedLimiter';
@@ -115,6 +116,7 @@ describe('FileTransfer', () => {
 			partialFile: null,
 			progressBar,
 			headers: { 'User-Agent': 'test' },
+			connections: 1,
 			bufferSize: 1,
 			speedLimiter: new SpeedLimiter(0),
 			retryDelay: 1,
@@ -279,8 +281,8 @@ describe('FileTransfer', () => {
 
 	it('Should keep the partial file without retrying When the disk fails', async () => {
 		const partialFile = createPartial(50_000);
-		vi.spyOn(partialFile, 'createWriteStream').mockReturnValue(
-			new Writable({ write: (_chunk, _encoding, callback) => callback(new Error('ENOSPC')) }) as fs.WriteStream,
+		vi.spyOn(partialFile, 'createWriteStream').mockImplementation(
+			() => new Writable({ write: (_chunk, _encoding, callback) => callback(new Error('ENOSPC')) }) as fs.WriteStream,
 		);
 		await expect(createTransfer({ partialFile }).run()).rejects.toThrow('ENOSPC');
 		expect(ranges).toHaveLength(2);
@@ -327,31 +329,19 @@ describe('FileTransfer', () => {
 			expect(ranges).toHaveLength(2);
 		});
 
-		it('Should only request the bytes left again When their connection is lost while the start is recovered', async () => {
-			const partialFile = createPartial(100_000);
-			const lost = Promise.withResolvers<void>();
+		it('Should not request the bytes left again When only the connection of the start is lost', async () => {
 			const answer: Handler = (response, data, request) => {
-				if (request.headers.range === startRange) return sendAll(response, data, request);
-				response.once('close', () => lost.resolve());
-				return cutAfter(10)(response, data, request);
+				return request.headers.range === startRange ? cutAfter(1000)(response, data, request) : sendAll(response, data, request);
 			};
 			handlers = [answer, answer];
-			const createReadStream = partialFile.createReadStream.bind(partialFile);
-			const readAfterLosing = async function* () {
-				await lost.promise;
-				yield* createReadStream();
-			};
-			vi.spyOn(partialFile, 'createReadStream').mockImplementation(() => Readable.from(readAfterLosing()) as fs.ReadStream);
-			await createTransfer({ partialFile }).run();
+			await createTransfer({ partialFile: createPartial(100_000) }).run();
 			expectFinished();
-			expect(ranges).toHaveLength(3);
-			expect(ranges.at(-1)).toMatch(/^bytes=1000\d0-$/);
-			expect(statuses).toEqual(['resuming', undefined, 'reconnecting', 'resuming', undefined]);
+			expect(getSortedRanges()).toEqual([startRange, `bytes=1000-${headerSize - 1}`, 'bytes=100000-']);
 		});
 
 		it.each([
 			['resuming', 'is halfway', 100_000, ['resuming', 100_000, undefined, 'received']],
-			['connecting', 'only has the header', 0, ['connecting', undefined, 0, 'received']],
+			['connecting', 'only has the header', 0, ['connecting', 0, undefined, 'received']],
 		])('Should only show that it is %s until the server sends the file When it %s', async (_status, _case, downloaded, expected) => {
 			const { progressBar, events } = watchBar();
 			vi.spyOn(progressBar, 'update').mockImplementationOnce(() => events.push('received'));
@@ -443,6 +433,221 @@ describe('FileTransfer', () => {
 			expectFinished();
 			expect(getSortedRanges()).toEqual([startRange, 'bytes=100000-', undefined]);
 			expect(statuses).toEqual(['resuming', undefined, 'retrying']);
+		});
+	});
+
+	describe('Several connections', () => {
+		const blockSize = 30_000;
+		const blockRanges = [
+			'bytes=0-29999',
+			'bytes=30000-59999',
+			'bytes=60000-89999',
+			'bytes=90000-119999',
+			'bytes=120000-149999',
+			'bytes=150000-179999',
+			'bytes=180000-',
+		];
+		const isFirstBlock = (request: IncomingMessage) => request.headers.range?.startsWith('bytes=0-');
+
+		const createSeveral = (config: Partial<IFileTransferConfig> = {}) => createTransfer({ connections: 4, blockSize, ...config });
+
+		// Answers all the requests of a test, in contrast to the handlers, which are for a single one
+		const answerAll = (handler: Handler) => {
+			handlers = Array(100).fill(handler);
+		};
+
+		// Partial file with gaps, as the ones left by several connections
+		const createPartialWithGaps = (received: ByteRange[]): PartialFile => {
+			const { url, ...file } = getMetadata();
+			const header = serializeHeader({ ...file, link, directLink: url, quickKey: null, startedAt: '' }, received);
+			const data = Buffer.alloc(content.length);
+			for (const [start, end] of received) content.copy(data, start, start, end);
+			fs.writeFileSync(partialPath(), Buffer.concat([header, data.subarray(headerSize)]));
+			return PartialFile.open(partialPath()) as PartialFile;
+		};
+
+		const watchSimultaneous = (delay = 5) => {
+			const counts = { active: 0, max: 0 };
+			answerAll((response, data) => {
+				counts.active += 1;
+				counts.max = Math.max(counts.max, counts.active);
+				response.once('close', () => {
+					counts.active -= 1;
+				});
+				setTimeout(() => response.end(data), delay);
+			});
+			return counts;
+		};
+
+		it('Should request each block once and in order When there are more than connections', async () => {
+			const counts = watchSimultaneous();
+			await createSeveral().run();
+			expectFinished();
+			expect(ranges.slice(0, 4).sort()).toEqual(blockRanges.slice(0, 4).sort());
+			expect(getSortedRanges()).toEqual([...blockRanges].sort());
+			expect(counts.max).toBe(4);
+			expect(statuses).toEqual(['connecting', undefined]);
+		});
+
+		it.each([
+			['has a single block', content.subarray(0, blockSize), [undefined]],
+			['has two blocks', content.subarray(0, 50_000), ['bytes=0-29999', 'bytes=30000-']],
+			['is empty', Buffer.alloc(0), [undefined]],
+		])('Should only use the connections with a block When the file %s', async (_case, data, expected) => {
+			served = data;
+			await createSeveral().run();
+			expectFinished(data);
+			expect(getSortedRanges()).toEqual(expected);
+		});
+
+		it('Should finish the file When the first block is the last one to arrive', async () => {
+			const othersFinished = Promise.withResolvers<void>();
+			let finished = 0;
+			answerAll(async (response, data, request) => {
+				if (isFirstBlock(request)) await othersFinished.promise;
+				response.end(data, () => {
+					finished += 1;
+					if (finished === blockRanges.length - 1) othersFinished.resolve();
+				});
+			});
+			await createSeveral({ stallTimeout: 5000 }).run();
+			expectFinished();
+		});
+
+		it('Should show the progress of all of them without exceeding the size', async () => {
+			const progressBar = new ProgressBar({}).addFile('pack.bin', content.length);
+			const update = vi.spyOn(progressBar, 'update').mockImplementation(() => {});
+			await createSeveral({ progressBar }).run();
+			const values = update.mock.calls.map(([value]) => value);
+			expect(values).toEqual([...values].sort((first, second) => first - second));
+			expect(values.at(-1)).toBe(content.length);
+		});
+
+		it('Should continue only the block of the lost connection When the others are receiving', async () => {
+			answerAll((response, data, request) => {
+				if (isFirstBlock(request)) return cutAfter(10_000)(response, data, request);
+				setTimeout(() => response.end(data), 50);
+			});
+			await createSeveral().run();
+			expectFinished();
+			expect(getSortedRanges()).toEqual([...blockRanges, 'bytes=10000-29999'].sort());
+			expect(statuses).toEqual(['connecting', undefined]);
+		});
+
+		it('Should show that it is reconnecting When all of them are lost', async () => {
+			handlers = Array.from({ length: 4 }, () => cutAfter(10_000));
+			await createSeveral({ retryDelay: 30 }).run();
+			expectFinished();
+			expect(new Set(statuses)).toEqual(new Set(['connecting', undefined, 'reconnecting', 'resuming']));
+			expect(statuses.at(-1)).toBeUndefined();
+		});
+
+		it('Should not give up a block that keeps failing When the others advance', async () => {
+			let failures = 0;
+			answerAll((response, data, request) => {
+				if (isFirstBlock(request) && failures < 10) {
+					failures += 1;
+					return refuse(response, data, request);
+				}
+				for (let part = 0; part < 10; part++) setTimeout(() => response.write(data.subarray(part * 3000, (part + 1) * 3000)), part * 20);
+				setTimeout(() => response.end(), 200);
+			});
+			await createSeveral().run();
+			expectFinished();
+			expect(failures).toBe(10);
+		});
+
+		it('Should keep what all of them received When the server stops answering', async () => {
+			handlers = [...Array.from({ length: 4 }, () => cutAfter(10_000)), ...Array(100).fill(refuse)];
+			await expect(createSeveral().run()).rejects.toThrow();
+			const partialFile = PartialFile.open(partialPath()) as PartialFile;
+			expect(partialFile.received).toEqual([
+				[headerSize, 10_000],
+				[30_000, 40_000],
+				[60_000, 70_000],
+				[90_000, 100_000],
+			]);
+
+			handlers = [];
+			ranges = [];
+			await createSeveral({ partialFile }).run();
+			expectFinished();
+			expect(getSortedRanges()).toEqual(
+				[
+					startRange,
+					'bytes=10000-29999',
+					'bytes=40000-59999',
+					'bytes=70000-89999',
+					'bytes=100000-119999',
+					'bytes=120000-149999',
+					'bytes=150000-179999',
+					'bytes=180000-',
+				].sort(),
+			);
+		});
+
+		it('Should request the gaps one by one When the partial file continues with a single connection', async () => {
+			const counts = watchSimultaneous();
+			const partialFile = createPartialWithGaps([
+				[headerSize, 50_000],
+				[90_000, 100_000],
+				[150_000, 160_000],
+			]);
+			await createTransfer({ partialFile, connections: 1, blockSize }).run();
+			expectFinished();
+			expect(getSortedRanges()).toEqual([startRange, 'bytes=50000-89999', 'bytes=100000-149999', 'bytes=160000-'].sort());
+			// The additional one is for the start of the file
+			expect(counts.max).toBe(2);
+		});
+
+		it('Should request the first block from its beginning When the partial file does not have it', async () => {
+			await createSeveral({ partialFile: createPartialWithGaps([[30_000, 200_000]]) }).run();
+			expectFinished();
+			expect(ranges).toEqual(['bytes=0-29999']);
+		});
+
+		it('Should stop all of them and keep what they wrote When the disk fails', async () => {
+			const partialFile = createPartial(0);
+			const createWriteStream = partialFile.createWriteStream.bind(partialFile);
+			vi.spyOn(partialFile, 'createWriteStream').mockImplementation((position) => {
+				if (position !== 60_000) return createWriteStream(position);
+				return new Writable({ write: (_chunk, _encoding, callback) => callback(new Error('ENOSPC')) }) as fs.WriteStream;
+			});
+			answerAll((response, data, request) => {
+				if (request.headers.range === blockRanges[2]) setTimeout(() => response.end(data), 30);
+				else response.write(data.subarray(0, 10_000));
+			});
+			await expect(createSeveral({ partialFile, stallTimeout: 5000 }).run()).rejects.toThrow('ENOSPC');
+			expect(ranges).toHaveLength(4);
+			expect(PartialFile.open(partialPath())?.received).toEqual([
+				[headerSize, 10_000],
+				[30_000, 40_000],
+				[90_000, 100_000],
+			]);
+		});
+
+		it('Should renew the direct link once When it is expired for all of them', async () => {
+			const renew = vi.fn(async () => {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return getMetadata();
+			});
+			await createSeveral({ metadata: getMetadata({ url: `${baseUrl}/expired` }), getMetadata: renew }).run();
+			expectFinished();
+			expect(renew).toHaveBeenCalledTimes(1);
+			expect(getSortedRanges()).toEqual([...blockRanges].sort());
+		});
+
+		it('Should download the file again with all of them When its hash does not match', async () => {
+			let isDamaged = true;
+			answerAll((response, data, request) => {
+				if (request.headers.range !== blockRanges[3] || !isDamaged) return response.end(data);
+				isDamaged = false;
+				response.end(Buffer.alloc(data.length));
+			});
+			await createSeveral().run();
+			expectFinished();
+			expect(ranges).toHaveLength(blockRanges.length * 2);
+			expect(statuses).toEqual(['connecting', undefined, 'retrying']);
 		});
 	});
 });

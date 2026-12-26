@@ -16,11 +16,15 @@ import { renderContinueHint } from './ui/renderContinueHint';
 import { checkAndCreateFolder } from './utils/checkAndCreateFolder';
 import { parseSpeed } from './utils/parseSpeed';
 
+// Connections per file, below the 30 that MediaFire admits
+const maxConnections = 16;
+
 export const download = async (
 	args: string[],
 	options: {
 		output: string;
 		maxDownloads: string;
+		connections: string;
 		maxSpeed?: string;
 		inputFile?: string;
 		inspect?: boolean;
@@ -34,6 +38,7 @@ export const download = async (
 ) => {
 	const {
 		maxDownloads,
+		connections,
 		maxSpeed = '0',
 		inputFile,
 		details,
@@ -62,6 +67,10 @@ export const download = async (
 		if (Number.isNaN(maxDownloadsNum) || maxDownloadsNum < 1) {
 			throw new Error(i18n.__('errors.invalidMaxDownloads', { value: maxDownloads }));
 		}
+		const connectionsNum = parseInt(connections, 10);
+		if (Number.isNaN(connectionsNum) || connectionsNum < 1 || connectionsNum > maxConnections) {
+			throw new Error(i18n.__('errors.invalidConnections', { value: connections, max: String(maxConnections) }));
+		}
 		const maxTotalSpeed = parseSpeed(maxSpeed);
 		if (maxTotalSpeed === null) throw new Error(i18n.__('errors.invalidSpeed', { value: maxSpeed }));
 		const maxBufferSize = parseInt(bufferSize, 10);
@@ -71,6 +80,7 @@ export const download = async (
 
 		const downloader = new Downloader({
 			concurrencyLimit: maxDownloadsNum,
+			connections: connectionsNum,
 			details,
 			inspect,
 			beautify,

@@ -21,7 +21,6 @@ describe('PartialFile', () => {
 		hash: null,
 		startedAt: '2026-12-25T00:00:00.000Z',
 	};
-	const start = content.subarray(0, headerSize);
 	let folder: string;
 	let filePath: string;
 
@@ -36,6 +35,7 @@ describe('PartialFile', () => {
 	});
 
 	const write = async (partialFile: PartialFile, from: number, to: number) => {
+		partialFile.keepStart(content.subarray(from, to), from);
 		const stream = partialFile.createWriteStream(from);
 		stream.end(content.subarray(Math.max(headerSize, from), to));
 		await finished(stream);
@@ -43,9 +43,9 @@ describe('PartialFile', () => {
 
 	const createWith = async (...parts: [from: number, to: number][]): Promise<PartialFile> => {
 		const partialFile = PartialFile.create(filePath, metadata);
-		partialFile.start();
+		partialFile.startSaving();
 		for (const [from, to] of parts) await write(partialFile, from, to);
-		await partialFile.stop();
+		await partialFile.stopSaving();
 		return partialFile;
 	};
 
@@ -61,9 +61,9 @@ describe('PartialFile', () => {
 	it('Should recover the download When the partial file is moved to another place', async () => {
 		const partialFile = PartialFile.create(filePath, metadata);
 		expect(partialFile.downloaded).toBe(0);
-		partialFile.start();
+		partialFile.startSaving();
 		await write(partialFile, 0, 6000);
-		await partialFile.stop();
+		await partialFile.stopSaving();
 
 		const movedPath = path.join(folder, 'moved.png.mfdl');
 		fs.renameSync(partialFile.path, movedPath);
@@ -71,16 +71,14 @@ describe('PartialFile', () => {
 		expect(moved.metadata).toEqual(metadata);
 		expect(moved.downloaded).toBe(6000);
 
-		moved.start();
+		moved.startSaving();
 		moved.update({ directLink: 'https://download2.mediafire.com/new' });
 		await write(moved, 6000, content.length);
-		await moved.stop();
+		await moved.stopSaving();
 		expect(PartialFile.open(movedPath)?.metadata.directLink).toBe('https://download2.mediafire.com/new');
 
-		const saved = await moved.createReadStream().toArray();
-		expect(Buffer.concat(saved).equals(content.subarray(headerSize))).toBe(true);
-
-		moved.finish(start, content.length, moved.filePath);
+		moved.keepStart(content, 0);
+		moved.finish(content.length, moved.filePath);
 		expect(fs.readFileSync(path.join(folder, 'moved.png')).equals(content)).toBe(true);
 		expect(fs.existsSync(movedPath)).toBe(false);
 	});
@@ -98,13 +96,38 @@ describe('PartialFile', () => {
 
 	it('Should not finish the file When there is a gap between its parts', async () => {
 		const partialFile = await createWith([0, 5000], [6000, content.length]);
-		expect(() => partialFile.finish(start, content.length, filePath)).toThrow(i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }));
+		expect(() => partialFile.finish(content.length, filePath)).toThrow(i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }));
 		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(9000);
+	});
+
+	it('Should not finish the file When its first bytes are missing', async () => {
+		const { path: partialPath } = await createWith([0, content.length]);
+		const partialFile = PartialFile.open(partialPath) as PartialFile;
+		expect(() => partialFile.finish(content.length, filePath)).toThrow(i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }));
+	});
+
+	it('Should read in order only what is complete from the beginning When there are gaps', async () => {
+		const partialFile = PartialFile.create(filePath, metadata);
+		partialFile.startSaving();
+		const read = async () => {
+			const buffer = Buffer.alloc(partialFile.completeSize);
+			for (let position = 0; position < buffer.length; ) position += await partialFile.read(buffer.subarray(position), position);
+			return buffer;
+		};
+		await write(partialFile, 6000, 7000);
+		expect(partialFile.completeSize).toBe(0);
+		partialFile.keepStart(content.subarray(0, 100), 0);
+		expect((await read()).equals(content.subarray(0, 100))).toBe(true);
+		partialFile.keepStart(content.subarray(100, 5000), 100);
+		expect(partialFile.completeSize).toBe(headerSize);
+		await write(partialFile, headerSize, 6000);
+		expect((await read()).equals(content.subarray(0, 7000))).toBe(true);
+		await partialFile.stopSaving();
 	});
 
 	it('Should not finish the file When it was not completely saved to disk', async () => {
 		const partialFile = await createWith([0, 6000]);
-		expect(() => partialFile.finish(start, content.length, filePath)).toThrow(i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }));
+		expect(() => partialFile.finish(content.length, filePath)).toThrow(i18n.__('errors.sizeMismatch', { fileName: 'pack.png' }));
 		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(6000);
 	});
 
@@ -113,7 +136,7 @@ describe('PartialFile', () => {
 		const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
 			throw new Error('EBUSY');
 		});
-		expect(() => partialFile.finish(start, content.length, filePath)).toThrow('EBUSY');
+		expect(() => partialFile.finish(content.length, filePath)).toThrow('EBUSY');
 		rename.mockRestore();
 		expect(PartialFile.open(partialFile.path)?.downloaded).toBe(content.length);
 	});
@@ -121,40 +144,40 @@ describe('PartialFile', () => {
 	describe('Progress saved during the download', () => {
 		it('Should save it every second', async () => {
 			const partialFile = PartialFile.create(filePath, metadata);
-			partialFile.start();
+			partialFile.startSaving();
 			await write(partialFile, 0, 6000);
 			expect(PartialFile.open(partialFile.path)?.downloaded).toBe(0);
 			await vi.waitUntil(() => PartialFile.open(partialFile.path)?.downloaded === 6000, { timeout: 2000 });
-			await partialFile.stop();
+			await partialFile.stopSaving();
 		});
 
 		it('Should save it at once When the program is going to exit', async () => {
 			const partialFile = PartialFile.create(filePath, metadata);
 			partialFile.saveNow();
-			partialFile.start();
+			partialFile.startSaving();
 			await write(partialFile, 0, 6000);
 			partialFile.saveNow();
 			expect(PartialFile.open(partialFile.path)?.downloaded).toBe(6000);
-			await partialFile.stop();
+			await partialFile.stopSaving();
 		});
 
 		it('Should not include what is written while the previous data is being secured on the disk', async () => {
 			const partialFile = PartialFile.create(filePath, metadata);
-			partialFile.start();
+			partialFile.startSaving();
 			await write(partialFile, 0, 6000);
 			vi.spyOn(fs, 'fsync').mockImplementationOnce((_file, callback) => {
 				write(partialFile, 6000, 7000).then(() => callback(null));
 			});
-			await partialFile.stop();
+			await partialFile.stopSaving();
 			expect(partialFile.downloaded).toBe(7000);
 			expect(PartialFile.open(partialFile.path)?.downloaded).toBe(6000);
 		});
 
 		it('Should not write anything else When it stops', async () => {
 			const partialFile = await createWith([0, content.length]);
-			partialFile.finish(start, content.length, filePath);
+			partialFile.finish(content.length, filePath);
 			partialFile.saveNow();
-			await partialFile.stop();
+			await partialFile.stopSaving();
 			expect(fs.readFileSync(filePath).equals(content)).toBe(true);
 		});
 	});
@@ -169,14 +192,15 @@ describe('PartialFile', () => {
 
 		it('Should be converted before receiving more data When the download continues', async () => {
 			const partialFile = createPrevious(6000);
-			partialFile.start();
+			partialFile.startSaving();
 			expect(partialFile.convertedFrom).toBe('0.8.0');
 			expect(fs.readFileSync(partialFile.path, 'utf8').startsWith('MFDL 2\n')).toBe(true);
 			expect(PartialFile.open(partialFile.path)?.received).toEqual([[headerSize, 6000]]);
 
+			partialFile.keepStart(content, 0);
 			await write(partialFile, 6000, content.length);
-			await partialFile.stop();
-			partialFile.finish(start, content.length, filePath);
+			await partialFile.stopSaving();
+			partialFile.finish(content.length, filePath);
 			expect(fs.readFileSync(filePath).equals(content)).toBe(true);
 		});
 	});

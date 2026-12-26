@@ -59,7 +59,7 @@ describe('Downloader', () => {
 
 	const download = (links: string[], config: Partial<IDownloaderConfig> = {}, prepare?: (downloader: Downloader) => void) =>
 		new Promise<IDownloaderResult>((resolve) => {
-			const downloader = new Downloader({ concurrencyLimit: 2, bufferSize: 1, retryDelay: 1, ...config });
+			const downloader = new Downloader({ concurrencyLimit: 2, connections: 4, bufferSize: 1, retryDelay: 1, ...config });
 			prepare?.(downloader);
 			downloader.on('completed', resolve);
 			downloader.addLinks(links, output);

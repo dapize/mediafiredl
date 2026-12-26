@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getMissingRanges, getRangesSize, joinRanges } from './byteRanges';
+import { getMissingRanges, getRangesSize, joinRanges, splitRanges } from './byteRanges';
 import type { ByteRange } from './byteRanges.types';
 
 describe('byteRanges Utility Functions', () => {
@@ -99,6 +99,32 @@ describe('byteRanges Utility Functions', () => {
 		['a range starts after the end', [[150, 200]], 100, [[0, 100]]],
 	])('Should return the missing parts When %s', (_case, ranges, size, expected) => {
 		expect(getMissingRanges(ranges, size)).toEqual(expected);
+	});
+
+	it('Should divide the ranges at the multiples of the size', () => {
+		expect(
+			splitRanges(
+				[
+					[0, 4],
+					[15, 40],
+					[60, 70],
+				],
+				16,
+			),
+		).toEqual([
+			[0, 4],
+			[15, 16],
+			[16, 32],
+			[32, 40],
+			[60, 64],
+			[64, 70],
+		]);
+		expect(splitRanges([[0, 48]], 16)).toEqual([
+			[0, 16],
+			[16, 32],
+			[32, 48],
+		]);
+		expect(splitRanges([], 16)).toEqual([]);
 	});
 
 	it('Should add the size of all the ranges', () => {

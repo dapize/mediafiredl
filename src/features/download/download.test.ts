@@ -21,7 +21,9 @@ vi.mock('./services/Downloader', () => ({
 			mocks.downloader = this;
 		}
 		addLinks() {}
-		startProcessing() {}
+		startProcessing() {
+			mocks.events.push('started');
+		}
 		stopProgress() {}
 		savePartialFiles() {
 			mocks.events.push('saved');
@@ -36,7 +38,7 @@ describe('download', () => {
 	const file = 'https://www.mediafire.com/file/one/one.rar/file';
 	const folder = 'https://www.mediafire.com/folder/abc123/Pack';
 	const partialPath = '/downloads/one.rar.mfdl';
-	const options = { output: './', maxDownloads: '2', details: false, bufferSize: '64', verify: true };
+	const options = { output: './', maxDownloads: '2', connections: '4', details: false, bufferSize: '64', verify: true };
 	const repeat = i18n.__('hints.repeat');
 	const resume = i18n.__('hints.continue');
 	let temporalFolder: string;
@@ -79,11 +81,24 @@ describe('download', () => {
 		expect(getHint()).toBe(expected);
 	});
 
+	it.each(['20', '17', '0', '-1', 'abc'])('Should not start any download When the number of connections is %s', async (connections) => {
+		await download([file], { ...options, connections });
+		const message = i18n.__('errors.invalidConnections', { value: connections, max: '16' });
+		expect(vi.mocked(console.error).mock.calls.flat().join()).toContain(message);
+		expect(process.exit).toHaveBeenCalledWith(1);
+		expect(mocks.events).toEqual([]);
+	});
+
+	it.each(['1', '4', '16'])('Should start the downloads When the number of connections is %s', async (connections) => {
+		await download([file], { ...options, connections });
+		expect(mocks.events).toEqual(['started']);
+	});
+
 	it('Should save the downloads before exiting When it is cancelled', async () => {
 		vi.mocked(process.exit).mockImplementation((() => mocks.events.push('exit')) as unknown as typeof process.exit);
 		await download([file], options);
 		cancel();
-		expect(mocks.events).toEqual(['saved', 'exit']);
+		expect(mocks.events).toEqual(['started', 'saved', 'exit']);
 	});
 
 	it('Should suggest the same command When it cancels a list with a single link', async () => {

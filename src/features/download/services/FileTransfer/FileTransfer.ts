@@ -1,61 +1,66 @@
-import { createHash, type Hash } from 'node:crypto';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import { i18n } from '@i18n/i18n';
-
 import { getQuickKey } from '../../helpers/getQuickKey';
-import type { IHeaders } from '../../helpers/headers';
 import { headerSize } from '../../helpers/partialFormat';
 import type { FileStatus, ICustomSingleBar } from '../../ui/ProgressBar';
-import { withStallTimeout } from '../../utils/withStallTimeout';
+import { getMissingRanges, splitRanges } from '../../utils/byteRanges';
+import { BlockTransfer, type IBlock } from '../BlockTransfer';
+import { DirectLink, OutdatedFileError, RetryableError } from '../DirectLink';
+import { FileHasher } from '../FileHasher';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
 import type { ILinkSpeed, SpeedLimiter } from '../SpeedLimiter';
 import { CorruptedFileError } from './CorruptedFileError';
-import type { IFileTransferConfig } from './FileTransfer.types';
-import { OutdatedFileError } from './OutdatedFileError';
-import { RetryableError } from './RetryableError';
+import type { IFileConnection, IFileTransferConfig } from './FileTransfer.types';
 
+// Downloads a file with several connections, each one with a different block, which they take in order
 export class FileTransfer {
 	private static readonly maxRetries = 5;
+	private static readonly blockSize = 16 * 1024 ** 2;
+	// Time to calculate the hash after the download without showing it, to avoid a flash in the bar
+	private static readonly hashDelay = 500;
 
 	private link: string;
 	private filePath: string;
-	private metadata: IFileMetadata;
+	private directLink: DirectLink;
 	private partialFile: PartialFile;
+	private hasher: FileHasher | null;
 	private progressBar: ICustomSingleBar;
 	private status?: FileStatus;
-	private headers: IHeaders;
+	private maxConnections: number;
+	private blockSize: number;
 	private bufferSize: number;
 	private speedLimiter: SpeedLimiter;
 	private linkSpeed?: ILinkSpeed;
-	private allowedBytes: number;
 	private retryDelay: number;
 	private stallTimeout: number;
-	private getMetadata: () => Promise<IFileMetadata | null>;
 	private received: number;
-	private start: Buffer;
-	private hasher: Hash | null;
+	private isReceiving: boolean;
+	private blocks: IBlock[];
+	private connections: Set<IFileConnection>;
+	private transfers: Set<BlockTransfer>;
+	private stopped: AbortController;
 
 	constructor(config: IFileTransferConfig) {
 		this.link = config.link;
 		this.filePath = config.filePath;
-		this.metadata = { ...config.metadata };
+		this.directLink = new DirectLink(config);
+		this.hasher = null;
 		this.progressBar = config.progressBar;
-		this.headers = config.headers;
-		this.bufferSize = config.bufferSize;
+		this.maxConnections = config.connections;
+		this.blockSize = config.connections > 1 ? (config.blockSize ?? FileTransfer.blockSize) : Number.POSITIVE_INFINITY;
+		this.bufferSize = config.bufferSize * 1024 ** 2;
 		this.speedLimiter = config.speedLimiter;
 		this.linkSpeed = config.linkSpeed;
-		this.allowedBytes = 0;
 		this.retryDelay = config.retryDelay ?? 1000;
 		this.stallTimeout = config.stallTimeout ?? 30_000;
-		this.getMetadata = config.getMetadata;
 		this.received = 0;
-		this.start = Buffer.alloc(0);
-		this.hasher = config.metadata.hash && createHash(config.metadata.hash.algorithm);
+		this.isReceiving = false;
+		this.blocks = [];
+		this.connections = new Set();
+		this.transfers = new Set();
+		this.stopped = new AbortController();
 		this.partialFile = config.partialFile ?? this.createPartialFile(config.filePath);
 	}
 
@@ -68,7 +73,7 @@ export class FileTransfer {
 			const isIntact = (await this.download()) || (await this.downloadAgain());
 			if (!isIntact) throw new CorruptedFileError(path.basename(this.filePath));
 		} finally {
-			await this.partialFile.stop();
+			await this.close();
 			this.partialFile.deleteIfEmpty();
 		}
 	}
@@ -77,9 +82,13 @@ export class FileTransfer {
 		this.partialFile.saveNow();
 	}
 
+	private get metadata(): IFileMetadata {
+		return this.directLink.metadata;
+	}
+
 	private async download(): Promise<boolean> {
 		const { hash, size } = this.partialFile.metadata;
-		if (this.isOutdated(hash)) {
+		if (this.directLink.isOutdated(hash)) {
 			await this.startOverChanged();
 		} else if (this.partialFile.downloaded) {
 			this.metadata.size = size;
@@ -90,205 +99,162 @@ export class FileTransfer {
 		return await this.complete();
 	}
 
-	// Requests the direct link and the hash again, as the previous ones can be expired or outdated
 	private async downloadAgain(): Promise<boolean> {
 		this.setStatus('retrying');
-		const current = await this.getMetadata();
-		if (!current) throw new Error(i18n.__('errors.linkUnavailable'));
-		this.metadata = { ...current, hash: current.hash ?? this.metadata.hash };
+		await this.directLink.refresh();
 		await this.startOver();
 		return await this.complete();
 	}
 
 	private async complete(): Promise<boolean> {
-		this.partialFile.start();
 		await this.receiveAll();
-		await this.partialFile.stop();
-		if (this.hasher && this.hasher.digest('hex') !== this.metadata.hash?.value) {
+		const isIntact = await this.checkHash();
+		await this.close();
+		if (!isIntact) {
 			this.partialFile.delete();
 			return false;
 		}
-		this.partialFile.finish(this.start, this.metadata.size, this.filePath);
+		this.partialFile.finish(this.metadata.size, this.filePath);
 		this.progressBar.completed();
 		return true;
 	}
 
+	private async checkHash(): Promise<boolean> {
+		if (!this.hasher) return true;
+		const timer = setTimeout(() => this.setStatus('checking'), FileTransfer.hashDelay);
+		try {
+			return (await this.hasher.digest()) === this.metadata.hash?.value;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
 	private async receiveAll(): Promise<void> {
-		let failures = 0;
-		let isComplete = false;
-		while (!isComplete) {
-			const previouslyReceived = this.received;
-			const controller = new AbortController();
+		while (true) {
+			this.partialFile.startSaving();
+			this.hasher = this.metadata.hash && new FileHasher(this.metadata.hash.algorithm, this.partialFile);
 			try {
-				const response = await this.requestRest(controller);
-				if (response) await this.receive(response, controller);
-				isComplete = true;
+				return await this.receiveBlocks();
 			} catch (error) {
-				controller.abort();
-				if (error instanceof OutdatedFileError) {
-					await this.startOverChanged();
-					this.partialFile.start();
-					continue;
-				}
-				if (!(error instanceof RetryableError)) throw error;
-				failures = this.received > previouslyReceived ? 1 : failures + 1;
-				if (failures > FileTransfer.maxRetries) throw error;
-				this.setStatus('reconnecting');
-				await wait(this.retryDelay * 2 ** (failures - 1));
-				this.setStatus(this.received || this.partialFile.downloaded ? 'resuming' : 'connecting');
+				if (!(error instanceof OutdatedFileError)) throw error;
+				Object.assign(this.metadata, error.changes);
+				await this.startOverChanged();
 			}
 		}
 	}
 
-	private async requestRest(controller: AbortController): Promise<Response | undefined> {
-		if (this.received < this.partialFile.downloaded) return await this.restore(controller);
-		if (this.received && this.received >= this.metadata.size) return undefined;
-		const [response] = await this.request([this.received ? `bytes=${this.received}-` : null], controller);
-		return response;
+	// Ends when all the connections do, even if one of them fails, so that nothing is written to the file later
+	private async receiveBlocks(): Promise<void> {
+		this.received = this.partialFile.downloaded;
+		this.isReceiving = false;
+		this.blocks = this.getBlocks();
+		this.stopped = new AbortController();
+		// Requests the start of a file that continues in an additional connection, as it is very small and the hash needs it
+		const total = Math.min(this.maxConnections + (this.blocks[0].isStart ? 1 : 0), this.blocks.length);
+		const bufferSize = Math.floor(this.bufferSize / total);
+		await Promise.all(Array.from({ length: total }, () => this.runConnection(bufferSize)));
+		if (this.stopped.signal.aborted) throw this.stopped.signal.reason;
 	}
 
-	// Recovers the state of the partial file: the bytes replaced by its header and the hash of the received ones. Also requests the bytes
-	// left, to receive them as soon as the hash is ready
-	private async restore(controller: AbortController): Promise<Response | undefined> {
-		const { downloaded } = this.partialFile;
-		const ranges = [`bytes=0-${headerSize - 1}`];
-		if (downloaded < this.metadata.size) ranges.push(`bytes=${downloaded}-`);
-		const [startResponse, restResponse] = await this.request(ranges, controller);
-		const start = await this.waitForData(startResponse.arrayBuffer(), controller).catch((error) => {
-			throw this.createLostConnection(error);
-		});
-		this.resetReceived();
-		this.start = Buffer.from(start);
-		if (this.hasher) {
-			this.hasher.update(this.start);
-			for await (const chunk of this.partialFile.createReadStream()) this.hasher.update(chunk);
+	private getBlocks(): IBlock[] {
+		const { size } = this.metadata;
+		const parts = splitRanges(getMissingRanges(this.partialFile.received, size), this.blockSize);
+		if (!this.received && parts.length < 2) return [{ position: 0, end: size, isWholeFile: true }];
+		return parts.map(([position, end]) => ({ position, end, isStart: this.received > 0 && end === headerSize }));
+	}
+
+	private async runConnection(bufferSize: number): Promise<void> {
+		const connection: IFileConnection = { block: this.blocks[0], isReconnecting: false };
+		this.connections.add(connection);
+		try {
+			let isStart = false;
+			while (this.blocks.length && !isStart && !this.stopped.signal.aborted) {
+				connection.block = this.blocks.shift() as IBlock;
+				await this.receiveBlock(connection, bufferSize);
+				isStart = Boolean(connection.block.isStart);
+			}
+		} catch (error) {
+			this.stop(error);
+		} finally {
+			this.connections.delete(connection);
+			this.showReconnection('reconnecting');
 		}
-		this.received = downloaded;
-		this.progressBar.restart(this.metadata.size, this.received);
-		return restResponse;
 	}
 
-	private async receive(response: Response, controller: AbortController): Promise<void> {
-		// Keeps the status of a download that starts over, which shows its reason
-		if (this.status === 'connecting' || this.status === 'resuming') this.setStatus();
-		// Exact size of the file, which is rounded on the page
-		if (!this.received) this.metadata.size = Number(response.headers.get('Content-Length')) || this.metadata.size;
+	// Keeps only the first error, as the others are a consequence of closing all the connections
+	private stop(error: unknown): void {
+		if (this.stopped.signal.aborted) return;
+		this.stopped.abort(error);
+		for (const transfer of this.transfers) transfer.abort();
+	}
+
+	private async receiveBlock(connection: IFileConnection, bufferSize: number): Promise<void> {
+		const { block } = connection;
+		// Includes the position of the block, as the start of the file does not count for the progress
+		const getProgress = () => this.received + block.position;
+		let failures = 0;
+		let lastProgress = getProgress();
+		while (!this.stopped.signal.aborted) {
+			try {
+				return await this.transferBlock(connection, bufferSize);
+			} catch (error) {
+				if (!(error instanceof RetryableError) || this.stopped.signal.aborted) throw error;
+				// Starts counting again if the file advanced through any of its connections
+				failures = getProgress() > lastProgress ? 1 : failures + 1;
+				lastProgress = getProgress();
+				if (failures > FileTransfer.maxRetries) throw error;
+				await this.waitToReconnect(connection, failures);
+			}
+		}
+	}
+
+	private async transferBlock(connection: IFileConnection, bufferSize: number): Promise<void> {
+		const { block } = connection;
+		const transfer = new BlockTransfer({
+			block,
+			directLink: this.directLink,
+			partialFile: this.partialFile,
+			bufferSize,
+			speedLimiter: this.speedLimiter,
+			linkSpeed: this.linkSpeed,
+			stallTimeout: this.stallTimeout,
+			onConnected: () => this.showReceiving(connection),
+			onData: (bytes) => {
+				if (block.isStart) return;
+				this.received += bytes;
+				this.progressBar.update(this.received);
+			},
+		});
+		this.transfers.add(transfer);
+		try {
+			await transfer.run();
+		} finally {
+			this.transfers.delete(transfer);
+		}
+	}
+
+	private showReceiving(connection: IFileConnection): void {
+		connection.isReconnecting = false;
 		const { url: directLink, size } = this.metadata;
 		this.partialFile.update({ directLink, size });
-		if (!this.received) this.progressBar.restart(size, 0);
-
-		let lostConnection: RetryableError | null = null;
-		const chunks = this.readChunks(response, controller, (error) => {
-			lostConnection = error;
-		});
-		const ramBuffer = new PassThrough({ highWaterMark: this.bufferSize * 1024 * 1024 });
-		await pipeline(chunks, ramBuffer, this.partialFile.createWriteStream(this.received));
-		if (lostConnection) throw lostConnection;
-		if (this.received < size) throw this.createLostConnection(new Error(i18n.__('errors.incompleteDownload')));
-		// Exact size when the response has no Content-Length
-		this.metadata.size = this.received;
+		// Starts to measure the speed with the first response
+		if (!this.isReceiving) this.progressBar.restart(size, this.received);
+		this.isReceiving = true;
+		// Keeps the status of a download that starts over, which shows its reason
+		if (this.status === 'connecting' || this.status === 'resuming' || this.status === 'reconnecting') this.setStatus();
 	}
 
-	// Ends without throwing when the connection is lost, to allow the writing of the chunks in RAM to the disk
-	private async *readChunks(
-		response: Response,
-		controller: AbortController,
-		onLostConnection: (error: RetryableError) => void,
-	): AsyncGenerator<Uint8Array> {
-		const reader = (response.body as ReadableStream<Uint8Array>).getReader();
-		try {
-			while (true) {
-				const { done, value } = await this.waitForData(reader.read(), controller);
-				if (done) return;
-				for await (const chunk of this.limitSpeed(value)) {
-					this.hasher?.update(chunk);
-					const startBytes = chunk.subarray(0, Math.max(0, headerSize - this.received));
-					if (startBytes.length) this.start = Buffer.concat([this.start, startBytes]);
-					this.received += chunk.length;
-					this.progressBar.update(this.received);
-					if (startBytes.length < chunk.length) yield chunk.subarray(startBytes.length);
-				}
-			}
-		} catch (error) {
-			onLostConnection(this.createLostConnection(error));
-		} finally {
-			controller.abort();
-		}
+	private async waitToReconnect(connection: IFileConnection, failures: number): Promise<void> {
+		connection.isReconnecting = true;
+		this.showReconnection('reconnecting');
+		await wait(this.retryDelay * 2 ** (failures - 1), undefined, { signal: this.stopped.signal }).catch(() => {});
+		this.showReconnection(this.received ? 'resuming' : 'connecting');
 	}
 
-	private async *limitSpeed(data: Uint8Array): AsyncGenerator<Uint8Array> {
-		let pending = data;
-		while (pending.length) {
-			// Accumulates the shares, including the fraction of a byte left, until they allow at least one byte
-			while (this.allowedBytes < 1) this.allowedBytes += await this.speedLimiter.take(this.linkSpeed);
-			const chunk = pending.subarray(0, this.allowedBytes);
-			this.allowedBytes -= chunk.length;
-			pending = pending.subarray(chunk.length);
-			yield chunk;
-		}
-	}
-
-	// Requests several ranges at the same time, in which null is the whole file
-	private async request(ranges: (string | null)[], controller: AbortController): Promise<Response[]> {
-		const fetchRanges = () => Promise.all(ranges.map((range) => this.fetchFile(range, controller)));
-		let responses = await fetchRanges();
-		if (!responses.every((response, index) => this.isFile(response, ranges[index]))) {
-			await Promise.all(responses.map((response) => response.body?.cancel()));
-			await this.renewLink();
-			responses = await fetchRanges();
-		}
-		for (const [index, range] of ranges.entries()) this.checkResponse(responses[index], range);
-		return responses;
-	}
-
-	private checkResponse(response: Response, range: string | null): void {
-		if (!this.isFile(response, range)) {
-			const { status, statusText } = response;
-			const { fileName } = this.metadata;
-			const message = i18n.__('errors.failedDownload', { fileName, responseStatus: String(status), responseStatusText: statusText });
-			throw status >= 500 ? new RetryableError(message) : new Error(message);
-		}
-		const totalSize = response.headers.get('Content-Range')?.split('/')[1];
-		if (range && Number(totalSize) !== this.metadata.size) throw new OutdatedFileError();
-	}
-
-	private async fetchFile(range: string | null, controller: AbortController): Promise<Response> {
-		const headers = range ? { ...this.headers, Range: range } : this.headers;
-		try {
-			return await this.waitForData(fetch(this.metadata.url, { headers, signal: controller.signal }), controller);
-		} catch (error) {
-			throw this.createLostConnection(error);
-		}
-	}
-
-	private waitForData<T>(operation: Promise<T>, controller: AbortController): Promise<T> {
-		return withStallTimeout(operation, controller, this.stallTimeout, i18n.__('errors.noData'));
-	}
-
-	private createLostConnection(cause: unknown): RetryableError {
-		const reason = cause instanceof Error ? cause.message : String(cause);
-		return new RetryableError(i18n.__('errors.connectionLost', { reason }));
-	}
-
-	// Rules out the page of an expired direct link, which also has a correct status
-	private isFile({ status, url }: Response, range: string | null): boolean {
-		return status === (range ? 206 : 200) && !url.includes('/download_repair.php');
-	}
-
-	private async renewLink(): Promise<void> {
-		const current = await this.getMetadata().catch((error: unknown) => {
-			throw new RetryableError(error instanceof Error ? error.message : String(error));
-		});
-		if (!current) throw new Error(i18n.__('errors.linkUnavailable'));
-		if (this.isOutdated(current.hash)) {
-			this.metadata = current;
-			throw new OutdatedFileError();
-		}
-		this.metadata.url = current.url;
-	}
-
-	private isOutdated(hash: IFileMetadata['hash']): boolean {
-		return Boolean(hash && this.metadata.hash && hash.value !== this.metadata.hash.value);
+	// Shows the reconnection only if there are no other connections, as the download continues with them
+	private showReconnection(status: FileStatus): void {
+		const connections = [...this.connections];
+		if (connections.length && connections.every(({ isReconnecting }) => isReconnecting)) this.setStatus(status);
 	}
 
 	private async startOverChanged(): Promise<void> {
@@ -302,16 +268,14 @@ export class FileTransfer {
 	}
 
 	private async startOver(): Promise<void> {
-		await this.partialFile.stop();
+		await this.close();
 		this.partialFile = this.createPartialFile(this.partialFile.filePath);
-		this.resetReceived();
 		this.progressBar.restart(this.metadata.size, 0);
 	}
 
-	private resetReceived(): void {
-		this.received = 0;
-		this.start = Buffer.alloc(0);
-		this.hasher = this.metadata.hash && createHash(this.metadata.hash.algorithm);
+	private async close(): Promise<void> {
+		await this.hasher?.stop();
+		await this.partialFile.stopSaving();
 	}
 
 	private createPartialFile(filePath: string): PartialFile {

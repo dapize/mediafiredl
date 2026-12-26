@@ -19,6 +19,7 @@ import { checkAndCreateFolder } from '../../utils/checkAndCreateFolder';
 import type { IPartialWrite } from './PartialFile.types';
 
 const flushToDisk = (file: number): Promise<void> => promisify(fs.fsync)(file);
+const readFromDisk = promisify(fs.read);
 
 // A download in progress: a header with its metadata and its progress, and the received bytes in the same position as in the real file
 export class PartialFile {
@@ -31,6 +32,9 @@ export class PartialFile {
 	private previousVersion: string | null;
 	private savedRanges: ByteRange[];
 	private writes: Set<IPartialWrite>;
+	// First bytes of the real file, which stay in RAM until the end because the header takes their place
+	private firstBytes: Buffer;
+	private firstBytesSize: number;
 	private file: number | null;
 	private saving: Promise<void>;
 	private savingController: AbortController;
@@ -42,6 +46,8 @@ export class PartialFile {
 		this.previousVersion = previousVersion;
 		this.savedRanges = received;
 		this.writes = new Set();
+		this.firstBytes = Buffer.alloc(headerSize);
+		this.firstBytesSize = 0;
 		this.file = null;
 		this.saving = Promise.resolve();
 		this.savingController = new AbortController();
@@ -90,14 +96,20 @@ export class PartialFile {
 		return this.savedRanges;
 	}
 
-	// Received bytes of the real file. Includes the ones replaced by the header, which are requested again to continue the download
+	// Received bytes of the real file. Includes the ones replaced by the header, although they are requested again to continue the download
 	public get downloaded(): number {
 		const { received } = this;
-		return received.length ? headerSize + getRangesSize(received) : 0;
+		return getRangesSize(received) + (received[0]?.[0] === headerSize ? headerSize : 0);
+	}
+
+	// Size of the part of the real file that is complete from its beginning
+	public get completeSize(): number {
+		const [first] = this.received;
+		return this.firstBytesSize === headerSize && first?.[0] === headerSize ? first[1] : this.firstBytesSize;
 	}
 
 	// Prepares the file to receive data and saves its progress every second
-	public start(): void {
+	public startSaving(): void {
 		this.file = fs.openSync(this.path, 'r+');
 		if (this.previousVersion) this.convert(this.previousVersion);
 		this.savingController = new AbortController();
@@ -107,7 +119,7 @@ export class PartialFile {
 	}
 
 	// Saves the last progress and closes the file, so that nothing else is written to it
-	public async stop(): Promise<void> {
+	public async stopSaving(): Promise<void> {
 		if (this.file === null) return;
 		this.savingController.abort();
 		try {
@@ -132,8 +144,20 @@ export class PartialFile {
 		this.metadata = { ...this.metadata, ...changes };
 	}
 
-	public createReadStream(): fs.ReadStream {
-		return fs.createReadStream(this.path, { start: headerSize });
+	// Keeps in RAM the bytes of a chunk that belong to the place of the header, and returns how many they are
+	public keepStart(chunk: Uint8Array, position: number): number {
+		if (position >= headerSize) return 0;
+		const bytes = chunk.subarray(0, headerSize - position);
+		this.firstBytes.set(bytes, position);
+		this.firstBytesSize = position + bytes.length;
+		return bytes.length;
+	}
+
+	// Reads a part of the real file that is already received, and returns the number of bytes
+	public async read(buffer: Buffer, position: number): Promise<number> {
+		if (position < headerSize) return this.firstBytes.copy(buffer, 0, position, this.firstBytesSize);
+		const { bytesRead } = await readFromDisk(this.file as number, buffer, 0, buffer.length, position);
+		return bytesRead;
 	}
 
 	public createWriteStream(position: number): fs.WriteStream {
@@ -144,10 +168,11 @@ export class PartialFile {
 	}
 
 	// Replaces the header with the first bytes of the real file, which takes its final name
-	public finish(start: Buffer, size: number, filePath: string): void {
-		const isComplete = !getMissingRanges([[0, headerSize], ...this.received], size).length && fs.statSync(this.path).size >= size;
+	public finish(size: number, filePath: string): void {
+		const isReceived = !getMissingRanges([[0, this.firstBytesSize], ...this.received], size).length;
+		const isComplete = isReceived && fs.statSync(this.path).size >= size;
 		if (!isComplete) throw new Error(i18n.__('errors.sizeMismatch', { fileName: path.basename(filePath) }));
-		this.writeStart(start);
+		this.writeStart(this.firstBytes);
 		fs.truncateSync(this.path, size);
 		try {
 			fs.renameSync(this.path, filePath);
