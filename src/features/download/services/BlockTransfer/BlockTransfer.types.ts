@@ -8,6 +8,8 @@ export interface IBlock {
 	end: number;
 	// First bytes of a file that continues, as the header of the partial file replaces them on the disk
 	isStart?: boolean;
+	// Block whose connection was already replaced for being without data
+	wasReplaced?: boolean;
 	// File with a single part, which is requested without a range
 	isWholeFile?: boolean;
 }

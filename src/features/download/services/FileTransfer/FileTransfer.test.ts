@@ -34,6 +34,11 @@ describe('FileTransfer', () => {
 	let served: Buffer;
 	let handlers: Handler[];
 	let statuses: (string | undefined)[];
+	// Requests that the direct link admits before it expires
+	let expiresAfter: number;
+	// Whether there are already too many connections to the file
+	let isRejected: () => boolean;
+	let rejections: number;
 
 	const sendAll: Handler = (response, data) => response.end(data);
 	const cutAfter =
@@ -57,6 +62,9 @@ describe('FileTransfer', () => {
 		handlers = [];
 		statuses = [];
 		served = content;
+		expiresAfter = Number.POSITIVE_INFINITY;
+		isRejected = () => false;
+		rejections = 0;
 		server = http.createServer((request, response) => {
 			if (request.url === '/expired') {
 				response.writeHead(302, { Location: '/download_repair.php' }).end();
@@ -69,6 +77,15 @@ describe('FileTransfer', () => {
 			if (request.url === '/missing') {
 				ranges.push(request.headers.range);
 				response.writeHead(404).end();
+				return;
+			}
+			if (request.url === '/file' && ranges.length >= expiresAfter) {
+				response.writeHead(302, { Location: '/download_repair.php' }).end();
+				return;
+			}
+			if (isRejected()) {
+				rejections += 1;
+				response.writeHead(429).end('too many requests');
 				return;
 			}
 			const { range } = request.headers;
@@ -635,6 +652,147 @@ describe('FileTransfer', () => {
 			expectFinished();
 			expect(renew).toHaveBeenCalledTimes(1);
 			expect(getSortedRanges()).toEqual([...blockRanges].sort());
+		});
+
+		it('Should renew the direct link once When it expires during the download', async () => {
+			expiresAfter = 5;
+			const renew = vi.fn(async () => {
+				expiresAfter = Number.POSITIVE_INFINITY;
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return getMetadata({ url: `${baseUrl}/renewed` });
+			});
+			await createSeveral({ getMetadata: renew }).run();
+			expectFinished();
+			expect(renew).toHaveBeenCalledTimes(1);
+			expect(getSortedRanges()).toEqual([...blockRanges].sort());
+		});
+
+		it('Should stop all of them and start over with its size When the file changes during the download', async () => {
+			const newContent = randomBytes(170_000);
+			answerAll((response, data, request) => {
+				// Changes the file while the other connections are receiving
+				if (served === content && request.headers.range === blockRanges[4]) served = newContent;
+				if (served === content && !isFirstBlock(request)) response.write(data.subarray(0, 5000));
+				else response.end(data);
+			});
+			const metadata = getMetadata({ hash: null });
+			await createSeveral({ metadata, stallTimeout: 5000 }).run();
+			expectFinished(newContent);
+			expect(statuses).toEqual(['connecting', undefined, 'changed']);
+		});
+
+		it('Should start over When its direct link expires and the file has another hash', async () => {
+			const newContent = randomBytes(170_000);
+			expiresAfter = 5;
+			const renew = async () => {
+				expiresAfter = Number.POSITIVE_INFINITY;
+				served = newContent;
+				return getMetadata();
+			};
+			await createSeveral({ getMetadata: renew }).run();
+			expectFinished(newContent);
+			expect(statuses).toEqual(['connecting', undefined, 'changed']);
+		});
+
+		describe('Limit of connections of MediaFire', () => {
+			let admitted: number;
+			let active: number;
+			let maxActive: number;
+
+			beforeEach(() => {
+				active = 0;
+				maxActive = 0;
+				isRejected = () => active >= admitted;
+				answerAll((response, data) => {
+					active += 1;
+					maxActive = Math.max(maxActive, active);
+					response.once('close', () => {
+						active -= 1;
+					});
+					setTimeout(() => response.end(data), 10);
+				});
+			});
+
+			it.each([1, 2, 3])('Should continue with less connections When it only admits %i', async (limit) => {
+				admitted = limit;
+				const renew = vi.fn(async () => getMetadata());
+				await createSeveral({ getMetadata: renew }).run();
+				expectFinished();
+				expect(maxActive).toBe(limit);
+				expect(rejections).toBe(4 - limit);
+				expect(renew).not.toHaveBeenCalled();
+				expect(statuses).toEqual(['connecting', undefined]);
+			});
+
+			it('Should receive the start of the file When its additional connection is rejected', async () => {
+				admitted = 1;
+				await createSeveral({ partialFile: createPartial(100_000) }).run();
+				expectFinished();
+			});
+
+			it('Should wait and retry the last one When it does not admit any', async () => {
+				admitted = 0;
+				const transfer = createSeveral({ retryDelay: 20 }).run();
+				await vi.waitUntil(() => statuses.includes('reconnecting'));
+				admitted = 1;
+				await transfer;
+				expectFinished();
+				expect(maxActive).toBe(1);
+			});
+
+			it('Should fail and keep the partial file When it does not admit any after five retries', async () => {
+				admitted = 0;
+				await expect(createSeveral({ partialFile: createPartial(100_000) }).run()).rejects.toThrow('429');
+				expect(PartialFile.open(partialPath())?.downloaded).toBe(100_000);
+			});
+		});
+
+		describe('Connections without data at the end', () => {
+			const stallOnce = (range: string) => {
+				let isStalled = false;
+				answerAll((response, data, request) => {
+					if (request.headers.range !== range || isStalled) return response.end(data);
+					isStalled = true;
+					response.write(data.subarray(0, 10_000));
+				});
+			};
+
+			it.each([
+				['is the last block', blockRanges[6], 'bytes=190000-'],
+				['is another block', blockRanges[1], 'bytes=40000-59999'],
+			])('Should replace the connection and receive only what is left When it %s', async (_case, range, rest) => {
+				stallOnce(range);
+				const startTime = performance.now();
+				await createSeveral({ stallTimeout: 5000, replaceTimeout: 50 }).run();
+				expectFinished();
+				expect(getSortedRanges()).toEqual([...blockRanges, rest].sort());
+				expect(statuses).toEqual(['connecting', undefined]);
+				expect(performance.now() - startTime).toBeLessThan(1000);
+			});
+
+			it('Should replace the connection When the file has a single block', async () => {
+				handlers = [stallAfter(50_000)];
+				await createSeveral({ blockSize: 300_000, stallTimeout: 5000, replaceTimeout: 50 }).run();
+				expectFinished();
+				expect(ranges).toEqual([undefined, 'bytes=50000-']);
+				expect(statuses).toEqual(['connecting', undefined]);
+			});
+
+			it('Should wait the usual time When there is a single connection', async () => {
+				handlers = [stallAfter(50_000)];
+				await createTransfer({ stallTimeout: 200, replaceTimeout: 10 }).run();
+				expectFinished();
+				expect(statuses).toContain('reconnecting');
+			});
+
+			it('Should wait the usual time When the new connection does not receive data either', async () => {
+				handlers = [stallAfter(50_000), stallAfter(0), stallAfter(0)];
+				const startTime = performance.now();
+				await createSeveral({ blockSize: 300_000, stallTimeout: 150, replaceTimeout: 10 }).run();
+				expectFinished();
+				expect(performance.now() - startTime).toBeGreaterThan(300);
+				expect(statuses).toContain('reconnecting');
+			});
 		});
 
 		it('Should download the file again with all of them When its hash does not match', async () => {

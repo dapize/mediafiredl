@@ -21,7 +21,29 @@ export class BlockTransfer {
 		this.allowedBytes = 0;
 	}
 
+	// Whether its connection was closed early to continue the block with another one
+	public get isReplaced(): boolean {
+		return this.connection.isReplaced;
+	}
+
 	public async run(): Promise<void> {
+		try {
+			await this.receive();
+		} finally {
+			// Discards what was not read of a rejected response
+			this.connection.close();
+		}
+	}
+
+	public replaceAfter(timeout: number): void {
+		if (!this.block.wasReplaced) this.connection.replaceAfter(timeout);
+	}
+
+	public abort(): void {
+		this.connection.close();
+	}
+
+	private async receive(): Promise<void> {
 		const { directLink, partialFile, bufferSize, onConnected } = this.config;
 		const response = await directLink.request(this.getRange(), this.connection);
 		if (response.status === 200) this.useExactSize(response);
@@ -36,10 +58,6 @@ export class BlockTransfer {
 		if (this.block.position < this.block.end) throw new LostConnectionError(new Error(i18n.__('errors.incompleteDownload')));
 		// Exact size when the response has no Content-Length
 		if (this.block.isWholeFile) directLink.metadata.size = this.block.position;
-	}
-
-	public abort(): void {
-		this.connection.close();
 	}
 
 	private getRange(): string | null {

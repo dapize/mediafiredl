@@ -6,7 +6,7 @@ import { headerSize } from '../../helpers/partialFormat';
 import type { FileStatus, ICustomSingleBar } from '../../ui/ProgressBar';
 import { getMissingRanges, splitRanges } from '../../utils/byteRanges';
 import { BlockTransfer, type IBlock } from '../BlockTransfer';
-import { DirectLink, OutdatedFileError, RetryableError } from '../DirectLink';
+import { DirectLink, OutdatedFileError, RetryableError, TooManyRequestsError } from '../DirectLink';
 import { FileHasher } from '../FileHasher';
 import type { IFileMetadata } from '../FileLink';
 import { PartialFile } from '../PartialFile';
@@ -35,6 +35,7 @@ export class FileTransfer {
 	private linkSpeed?: ILinkSpeed;
 	private retryDelay: number;
 	private stallTimeout: number;
+	private replaceTimeout: number;
 	private received: number;
 	private isReceiving: boolean;
 	private blocks: IBlock[];
@@ -55,6 +56,7 @@ export class FileTransfer {
 		this.linkSpeed = config.linkSpeed;
 		this.retryDelay = config.retryDelay ?? 1000;
 		this.stallTimeout = config.stallTimeout ?? 30_000;
+		this.replaceTimeout = config.replaceTimeout ?? 5000;
 		this.received = 0;
 		this.isReceiving = false;
 		this.blocks = [];
@@ -150,9 +152,10 @@ export class FileTransfer {
 		this.blocks = this.getBlocks();
 		this.stopped = new AbortController();
 		// Requests the start of a file that continues in an additional connection, as it is very small and the hash needs it
-		const total = Math.min(this.maxConnections + (this.blocks[0].isStart ? 1 : 0), this.blocks.length);
+		const hasAdditional = Boolean(this.blocks[0].isStart);
+		const total = Math.min(this.maxConnections + (hasAdditional ? 1 : 0), this.blocks.length);
 		const bufferSize = Math.floor(this.bufferSize / total);
-		await Promise.all(Array.from({ length: total }, () => this.runConnection(bufferSize)));
+		await Promise.all(Array.from({ length: total }, (_, index) => this.runConnection(hasAdditional && !index, bufferSize)));
 		if (this.stopped.signal.aborted) throw this.stopped.signal.reason;
 	}
 
@@ -163,15 +166,14 @@ export class FileTransfer {
 		return parts.map(([position, end]) => ({ position, end, isStart: this.received > 0 && end === headerSize }));
 	}
 
-	private async runConnection(bufferSize: number): Promise<void> {
-		const connection: IFileConnection = { block: this.blocks[0], isReconnecting: false };
+	private async runConnection(isAdditional: boolean, bufferSize: number): Promise<void> {
+		const connection: IFileConnection = { block: this.blocks[0], isAdditional, isReconnecting: false };
 		this.connections.add(connection);
 		try {
-			let isStart = false;
-			while (this.blocks.length && !isStart && !this.stopped.signal.aborted) {
+			let isAdmitted = true;
+			while (isAdmitted && this.blocks.length && !this.stopped.signal.aborted) {
 				connection.block = this.blocks.shift() as IBlock;
-				await this.receiveBlock(connection, bufferSize);
-				isStart = Boolean(connection.block.isStart);
+				isAdmitted = (await this.receiveBlock(connection, bufferSize)) && !isAdditional;
 			}
 		} catch (error) {
 			this.stop(error);
@@ -181,6 +183,10 @@ export class FileTransfer {
 		}
 	}
 
+	private hasOthers(connection: IFileConnection): boolean {
+		return [...this.connections].some((other) => other !== connection && !other.isAdditional);
+	}
+
 	// Keeps only the first error, as the others are a consequence of closing all the connections
 	private stop(error: unknown): void {
 		if (this.stopped.signal.aborted) return;
@@ -188,22 +194,30 @@ export class FileTransfer {
 		for (const transfer of this.transfers) transfer.abort();
 	}
 
-	private async receiveBlock(connection: IFileConnection, bufferSize: number): Promise<void> {
+	// Returns whether the connection can continue with another block, which depends on the ones that MediaFire admits
+	private async receiveBlock(connection: IFileConnection, bufferSize: number): Promise<boolean> {
 		const { block } = connection;
 		// Includes the position of the block, as the start of the file does not count for the progress
 		const getProgress = () => this.received + block.position;
 		let failures = 0;
 		let lastProgress = getProgress();
-		while (!this.stopped.signal.aborted) {
+		while (true) {
 			try {
-				return await this.transferBlock(connection, bufferSize);
+				await this.transferBlock(connection, bufferSize);
+				return true;
 			} catch (error) {
 				if (!(error instanceof RetryableError) || this.stopped.signal.aborted) throw error;
+				if (error instanceof TooManyRequestsError && this.hasOthers(connection)) {
+					// Leaves the block to the other connections
+					this.blocks.unshift(block);
+					return false;
+				}
 				// Starts counting again if the file advanced through any of its connections
 				failures = getProgress() > lastProgress ? 1 : failures + 1;
 				lastProgress = getProgress();
 				if (failures > FileTransfer.maxRetries) throw error;
 				await this.waitToReconnect(connection, failures);
+				if (this.stopped.signal.aborted) return false;
 			}
 		}
 	}
@@ -226,11 +240,24 @@ export class FileTransfer {
 			},
 		});
 		this.transfers.add(transfer);
+		this.replaceStalled();
 		try {
 			await transfer.run();
+		} catch (error) {
+			if (!transfer.isReplaced || this.stopped.signal.aborted) throw error;
+			// Continues the block with another connection, without counting it as a failure
+			block.wasReplaced = true;
+			await this.transferBlock(connection, bufferSize);
 		} finally {
 			this.transfers.delete(transfer);
 		}
+	}
+
+	// Closes sooner the connections without data when there are no more blocks to take, as the end of the file only depends on them. Each block
+	// allows it once, so that a bad line keeps the usual time to answer
+	private replaceStalled(): void {
+		if (this.blocks.length || this.maxConnections === 1) return;
+		for (const transfer of this.transfers) transfer.replaceAfter(this.replaceTimeout);
 	}
 
 	private showReceiving(connection: IFileConnection): void {

@@ -16,10 +16,13 @@ export interface IFileTransferConfig extends IDirectLinkConfig {
 	blockSize?: number;
 	retryDelay?: number;
 	stallTimeout?: number;
+	replaceTimeout?: number;
 }
 
 // State of one of the connections of a file, which receives a block after another
 export interface IFileConnection {
 	block: IBlock;
+	// Only receives the start of a file that continues, without counting for the maximum of connections
+	isAdditional: boolean;
 	isReconnecting: boolean;
 }
