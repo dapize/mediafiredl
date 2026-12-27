@@ -4,6 +4,7 @@ import { $ } from "bun";
 
 // Names of the binaries in the GitHub releases, for the "upgrade" command
 const releaseAssets = {
+  "linux-arm64": "mediafiredl_linux-arm64",
   "linux-x64": "mediafiredl_linux",
   "darwin-arm64": "mediafiredl_macos-arm64",
   "darwin-x64": "mediafiredl_macos-intel",

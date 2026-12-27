@@ -45,6 +45,22 @@ chmod +x mediafiredl
 If you see `Illegal instruction` when you run it, your processor is old and does not have SSE4.2. In that case, change `mediafiredl_linux` to `mediafiredl_linux-legacy` in the link.
 
 <details>
+<summary><strong>Install on a Raspberry Pi</strong></summary>
+
+For the Raspberry Pi 3, 4, 5 and Zero 2 W, and other devices with an ARM64 processor:
+
+```bash
+wget -O mediafiredl https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_linux-arm64
+chmod +x mediafiredl
+```
+
+> **Your system must be 64-bit.** To check it, run `getconf LONG_BIT`: it must answer `64`. The 32-bit systems are not supported.
+
+This version is tested with emulation, not on a real Raspberry Pi. If something fails, report it in [GitHub Issues](https://github.com/dapize/mediafiredl/issues).
+
+</details>
+
+<details>
 <summary><strong>Install on Windows</strong></summary>
 
 1. Download [`mediafiredl_win-x86_64.exe`](https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_win-x86_64.exe) or, if you have an ARM processor, [`mediafiredl_win-arm64.exe`](https://github.com/dapize/mediafiredl/releases/latest/download/mediafiredl_win-arm64.exe).

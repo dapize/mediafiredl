@@ -71,9 +71,10 @@ jobs:
 
       - name: Check that the binary runs on a CPU without SSE4.2
         # Inside Debian because the system libraries of the Ubuntu runner need a modern CPU (amd64v3)
+        # With --init because QEMU hangs after an illegal instruction when it is the first process of the container
         shell: bash
         run: |
-          docker run --rm -v "$PWD/bin:/app:ro" debian:13 bash -c '
+          docker run --rm --init -v "$PWD/bin:/app:ro" debian:13 bash -c '
             apt-get update &&
             apt-get install -y --no-install-recommends qemu-user &&
             qemu-x86_64 -cpu core2duo /app/mediafiredl_linux-legacy --version
@@ -84,6 +85,64 @@ jobs:
         with:
           name: build-bin-${{ github.job }}
           path: bin/mediafiredl_linux-legacy
+          compression-level: 0
+
+  linux_arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Build step
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          bun run compile --target=bun-linux-arm64 --outfile ./bin/mediafiredl_linux-arm64
+
+      - name: Check that the binary runs
+        shell: bash
+        run: ./bin/mediafiredl_linux-arm64 --version
+
+      - name: Check that the binary runs on the CPU of a Raspberry Pi 3
+        # With --init because QEMU hangs after an illegal instruction when it is the first process of the container
+        shell: bash
+        run: |
+          docker run --rm --init -v "$PWD/bin:/app:ro" debian:13 bash -c '
+            apt-get update &&
+            apt-get install -y --no-install-recommends qemu-user &&
+            qemu-aarch64 -cpu cortex-a53 /app/mediafiredl_linux-arm64 --version
+          '
+
+      - name: Check that the binary runs with memory pages of 16K, as in a Raspberry Pi 5
+        # Boots the 16K kernel of Debian in a virtual machine, as the size of the pages depends on the kernel and not on the CPU
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/bin:/app:ro" debian:13 bash -c '
+            set -e
+            apt-get update
+            INITRD=No apt-get install -y --no-install-recommends busybox-static cpio linux-image-arm64-16k qemu-system-arm
+            mkdir -p /vm/proc
+            cd /vm
+            cp -L --parents /bin/busybox /app/mediafiredl_linux-arm64 $(ldd /app/mediafiredl_linux-arm64 | grep -o "/[^ ]*") .
+            printf "%s\n" "#!/bin/busybox sh" "/bin/busybox mount -t proc proc /proc" "/app/mediafiredl_linux-arm64 --version && echo BINARY_RUNS" "/bin/busybox poweroff -f" > init
+            chmod +x init
+            find . | cpio -o -H newc > /initramfs
+            timeout 120 qemu-system-aarch64 -M virt -cpu cortex-a76 -m 2G -nographic -nic none -no-reboot -kernel /boot/vmlinuz-*-16k -initrd /initramfs -append "console=ttyAMA0 quiet panic=-1" | tee /boot.log
+            grep -q BINARY_RUNS /boot.log
+          '
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-bin-${{ github.job }}
+          path: bin/mediafiredl_linux-arm64
           compression-level: 0
 
   macos_arm:
@@ -210,7 +269,7 @@ jobs:
           compression-level: 0
 
   release:
-    needs: [linux, linux_legacy, macos_intel, macos_arm, windows_intel, windows_arm]
+    needs: [linux, linux_legacy, linux_arm, macos_intel, macos_arm, windows_intel, windows_arm]
     if: success()
     runs-on: ubuntu-latest
     steps:
@@ -242,6 +301,7 @@ jobs:
           files: |
             artifact/mediafiredl_linux
             artifact/mediafiredl_linux-legacy
+            artifact/mediafiredl_linux-arm64
             artifact/mediafiredl_win-arm64.exe
             artifact/mediafiredl_win-x86_64.exe
             artifact/mediafiredl_macos-arm64
