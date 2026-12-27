@@ -206,7 +206,6 @@ export class FileTransfer {
 			} catch (error) {
 				if (!(error instanceof RetryableError) || this.stopped.signal.aborted) throw error;
 				if (error instanceof TooManyRequestsError && this.hasOthers(connection)) {
-					// Leaves the block to the other connections
 					this.blocks.unshift(block);
 					return false;
 				}
@@ -250,8 +249,8 @@ export class FileTransfer {
 		}
 	}
 
-	// Closes sooner the connections without data when there are no more blocks to take, as the end of the file only depends on them. Each block
-	// allows it once, so that a bad line keeps the usual time to answer
+	// Closes sooner the connections without data when there are no more blocks to take, as the end of the file only depends on them. Only once
+	// per block, so that a bad line keeps the usual time to answer
 	private replaceStalled(): void {
 		if (this.blocks.length || this.maxConnections === 1) return;
 		for (const transfer of this.transfers) transfer.replaceAfter(this.replaceTimeout);

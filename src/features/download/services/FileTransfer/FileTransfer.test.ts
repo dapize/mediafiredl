@@ -483,12 +483,10 @@ describe('FileTransfer', () => {
 
 		const createSeveral = (config: Partial<IFileTransferConfig> = {}) => createTransfer({ connections: 4, blockSize, ...config });
 
-		// Answers all the requests of a test, in contrast to the handlers, which are for a single one
 		const answerAll = (handler: Handler) => {
 			handlers = Array(100).fill(handler);
 		};
 
-		// Partial file with gaps, as the ones left by several connections
 		const createPartialWithGaps = (received: ByteRange[]): PartialFile => {
 			const { url, ...file } = getMetadata();
 			const header = serializeHeader({ ...file, link, directLink: url, quickKey: null, startedAt: '' }, received);
@@ -645,7 +643,7 @@ describe('FileTransfer', () => {
 			await createTransfer({ partialFile, connections: 1, blockSize }).run();
 			expectFinished();
 			expect(getSortedRanges()).toEqual([startRange, 'bytes=50000-89999', 'bytes=100000-149999', 'bytes=160000-'].sort());
-			// The additional one is for the start of the file
+			// Includes the additional one, for the start of the file
 			expect(counts.max).toBe(2);
 		});
 
@@ -722,7 +720,6 @@ describe('FileTransfer', () => {
 		it('Should stop all of them and start over with its size When the file changes during the download', async () => {
 			const newContent = randomBytes(170_000);
 			answerAll((response, data, request) => {
-				// Changes the file while the other connections are receiving
 				if (served === content && request.headers.range === blockRanges[4]) served = newContent;
 				if (served === content && !isFirstBlock(request)) response.write(data.subarray(0, 5000));
 				else response.end(data);

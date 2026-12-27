@@ -9,7 +9,7 @@ import { OutdatedFileError } from './OutdatedFileError';
 import { RetryableError } from './RetryableError';
 import { TooManyRequestsError } from './TooManyRequestsError';
 
-// Direct link of a file, shared by all its connections. When it expires, it is renewed once for all of them
+// Direct link of a file, shared by all its connections. Renews it once for all of them when it expires
 export class DirectLink {
 	public metadata: IFileMetadata;
 	private headers: IHeaders;
@@ -23,7 +23,7 @@ export class DirectLink {
 		this.renewal = null;
 	}
 
-	// Requests a range of the file, in which null is the whole file
+	// With null as the range, requests the whole file
 	public async request(range: string | null, connection: Connection): Promise<Response> {
 		await this.renewal;
 		const { url } = this.metadata;

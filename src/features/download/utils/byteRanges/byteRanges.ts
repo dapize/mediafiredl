@@ -1,6 +1,5 @@
 import type { ByteRange } from './byteRanges.types';
 
-// Sorts the ranges and joins the ones that touch or overlap
 export const joinRanges = (ranges: ByteRange[]): ByteRange[] => {
 	const joined: ByteRange[] = [];
 	for (const [start, end] of [...ranges].sort(([first], [second]) => first - second)) {
@@ -11,7 +10,6 @@ export const joinRanges = (ranges: ByteRange[]): ByteRange[] => {
 	return joined;
 };
 
-// Parts of a file of the given size that are not in the ranges
 export const getMissingRanges = (ranges: ByteRange[], size: number): ByteRange[] => {
 	const missing: ByteRange[] = [];
 	let position = 0;

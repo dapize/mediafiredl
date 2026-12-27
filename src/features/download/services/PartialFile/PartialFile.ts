@@ -63,7 +63,6 @@ export class PartialFile {
 		return content && new PartialFile(partialPath, content);
 	}
 
-	// Version that saved the file in a format that this one does not know, or null when it is not a newer partial file
 	public static getNewerVersion(partialPath: string): string | null {
 		const header = PartialFile.readHeader(partialPath);
 		return header && getNewerVersion(header);
@@ -105,7 +104,6 @@ export class PartialFile {
 		return this.firstBytesSize === headerSize && first?.[0] === headerSize ? first[1] : this.firstBytesSize;
 	}
 
-	// Prepares the file to receive data and saves its progress every second
 	public startSaving(): void {
 		this.file = fs.openSync(this.path, 'r+');
 		if (this.previousVersion) this.convert(this.previousVersion);
@@ -115,7 +113,6 @@ export class PartialFile {
 		this.saving.catch(() => {});
 	}
 
-	// Saves the last progress and closes the file, so that nothing else is written to it
 	public async stopSaving(): Promise<void> {
 		if (this.file === null) return;
 		this.savingController.abort();
@@ -150,14 +147,13 @@ export class PartialFile {
 		return bytes.length;
 	}
 
-	// Reads a part of the real file that is already received, and returns the number of bytes
 	public async read(buffer: Buffer, position: number): Promise<number> {
 		if (position < headerSize) return this.firstBytes.copy(buffer, 0, position, this.firstBytesSize);
 		const { bytesRead } = await promisify(fs.read)(this.file as number, buffer, 0, buffer.length, position);
 		return bytesRead;
 	}
 
-	// Each stream opens the file on its own, as a failed one closes its descriptor, which the other connections and the progress still need
+	// Opens the file again for each stream, as a failed one closes its descriptor, which the other connections and the progress still need
 	public createWriteStream(position: number): fs.WriteStream {
 		const start = Math.max(headerSize, position);
 		const stream = fs.createWriteStream(this.path, { flags: 'r+', start });
@@ -165,7 +161,6 @@ export class PartialFile {
 		return stream;
 	}
 
-	// Replaces the header with the first bytes of the real file, which takes its final name
 	public finish(size: number, filePath: string): void {
 		const isReceived = !getMissingRanges([[0, this.firstBytesSize], ...this.received], size).length;
 		const isComplete = isReceived && fs.statSync(this.path).size >= size;

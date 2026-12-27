@@ -39,7 +39,7 @@ jobs:
           compression-level: 0
 
   linux_legacy:
-    # Bun needs SSE4.2, so this build uses Node.js to support older x64 CPUs
+    # Uses Node.js instead of Bun, which needs SSE4.2, to support older x64 CPUs
     runs-on: ubuntu-latest
     steps:
       - name: Clone repository

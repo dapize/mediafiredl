@@ -10,10 +10,10 @@ Descarga archivos y carpetas de mediafire.com desde la terminal. Un programa sim
 
 ![Descarga de un archivo con mediafiredl](assets/preview.gif)
 
+- 🚀 **Descargas más rápidas:** usa varias conexiones a la vez en cada archivo, cada una con una parte distinta, para aumentar la velocidad de descarga.
 - 📂 **Archivos, carpetas y listas:** descarga enlaces sueltos, carpetas completas con sus subcarpetas o todos los enlaces de un archivo de texto.
 - ⏯️ **Reanuda:** continúa las descargas interrumpidas y reintenta si se corta la conexión.
 - ✅ **Comprueba:** compara cada archivo con el hash que guarda MediaFire.
-- 🚀 **Aprovecha tu línea:** descarga cada archivo con varias conexiones, cada una con una parte distinta.
 - 🎚️ **A tu ritmo:** elige cuántas descargas hace a la vez y a qué velocidad.
 - 🎒 **Portable:** es un solo ejecutable para Linux, Windows y macOS, con mensajes en español e inglés.
 

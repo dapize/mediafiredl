@@ -11,13 +11,12 @@ const releaseAssets = {
   "windows-x64": "mediafiredl_win-x86_64.exe",
 };
 
-// Extra arguments, e.g. --target=bun-linux-x64 --outfile ./bin/mediafiredl
 const args = process.argv.slice(2);
 const targetArg = args.find((arg) => arg.startsWith("--target="));
 const currentOs = process.platform === "win32" ? "windows" : process.platform;
 const target = targetArg ? targetArg.replace("--target=bun-", "") : `${currentOs}-${process.arch}`;
 
-// Bun only accepts the icon when compiling for Windows
+// Leaves out the icon on the other systems, as Bun only accepts it when compiling for Windows
 const icon = target.startsWith("windows") ? ["--windows-icon=./assets/icon.ico"] : [];
 
 // Not defined for the platforms without a binary in the releases, as they cannot be upgraded

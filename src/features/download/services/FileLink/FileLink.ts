@@ -36,13 +36,13 @@ export class FileLink {
 		this.info = null;
 	}
 
-	// Details from the page of the file, or null when the file does not exist
+	// Null when the file does not exist
 	public getDetails(): Promise<ILinkDetails | null> {
 		this.details ??= this.openPage();
 		return this.details;
 	}
 
-	// Info of the file from the API, which does not include the direct link. It is optional: any failure results in null
+	// Info of the file from the API, without the direct link. Null after any failure, as it is optional
 	public async getFileInfo(): Promise<IFileInfo | null> {
 		// Key of the link or, when it has none, of the page it redirects to
 		const quickKey = getQuickKey(this.pageLink);

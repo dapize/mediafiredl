@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-// Language of the environment variables, in their order of priority. Excludes the locales without a language, e.g. "C.UTF-8"
+// Excludes the locales without a language, e.g. "C.UTF-8"
 const getEnvLanguage = (): string | undefined => {
 	const { LC_ALL, LC_MESSAGES, LANG } = process.env;
 	return (LC_ALL || LC_MESSAGES || LANG)?.match(/^[a-z]{2,3}(?![a-z])/)?.[0];

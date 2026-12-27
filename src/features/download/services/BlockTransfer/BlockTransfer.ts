@@ -7,7 +7,6 @@ import { Connection } from '../Connection';
 import { LostConnectionError } from '../DirectLink';
 import type { IBlock, IBlockTransferConfig } from './BlockTransfer.types';
 
-// Receives a block with a connection and writes it to its position in the partial file
 export class BlockTransfer {
 	private config: IBlockTransferConfig;
 	private block: IBlock;
@@ -21,7 +20,6 @@ export class BlockTransfer {
 		this.allowedBytes = 0;
 	}
 
-	// Whether its connection was closed early to continue the block with another one
 	public get isReplaced(): boolean {
 		return this.connection.isReplaced;
 	}

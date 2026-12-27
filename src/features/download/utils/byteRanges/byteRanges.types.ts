@@ -1,2 +1,2 @@
-// Start and end of a part of a file, without including the byte of the end
+// Part of a file, without including the byte of its end
 export type ByteRange = [start: number, end: number];

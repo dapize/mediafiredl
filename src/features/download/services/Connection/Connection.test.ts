@@ -15,7 +15,7 @@ describe('Connection', () => {
 	it('Should return the data When it arrives before the timeout', async () => {
 		const connection = new Connection(50);
 		expect(await connection.waitForData(wait(1))).toBe('data');
-		// The time without waiting for data does not count
+		// Time without waiting for data, excluded from the timeout
 		await wait(80);
 		expect(connection.signal.aborted).toBe(false);
 	});

@@ -87,7 +87,7 @@ describe('SpeedLimiter', () => {
 		const limiter = new SpeedLimiter(100_000);
 		const first = limiter.take();
 		await vi.advanceTimersByTimeAsync(0);
-		// The first share is of one interval, without making up for the previous time
+		// Share of a single interval, without making up for the previous time
 		expect(await first).toBeCloseTo(5000);
 
 		const now = performance.now();

@@ -49,7 +49,7 @@ export class SpeedLimiter {
 		}
 	}
 
-	// Time to share since the last share of a link, or of the total without one. The first share is of one interval
+	// Time to share since the last share of a link, or of the total without one. Counts one interval for the first share
 	private getSeconds(now: number, linkSpeed?: ILinkSpeed): number {
 		const lastShare = this.lastShares.get(linkSpeed) ?? now - SpeedLimiter.interval;
 		this.lastShares.set(linkSpeed, now);

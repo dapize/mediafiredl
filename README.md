@@ -10,10 +10,10 @@ Download files and folders from mediafire.com in your terminal. A simple but ver
 
 ![Downloading a file with mediafiredl](assets/preview.gif)
 
+- 🚀 **Faster downloads:** uses several connections at once for each file, each one with a different part, to increase the download speed.
 - 📂 **Files, folders and lists:** download single links, whole folders with their subfolders, or every link in a text file.
 - ⏯️ **Resumes:** continues interrupted downloads and tries again if the connection is lost.
 - ✅ **Checks:** compares each file with the hash that MediaFire keeps.
-- 🚀 **Makes the most of your line:** downloads each file with several connections, each one with a different part.
 - 🎚️ **At your own pace:** choose how many downloads run at once and how fast.
 - 🎒 **Portable:** a single executable for Linux, Windows and macOS, with messages in Spanish and English.
 

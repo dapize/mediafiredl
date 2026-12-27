@@ -12,7 +12,7 @@ const currentFormat = 2;
 const firstVersion = '0.8.0';
 
 // Start of all the formats: a line with its number and, since the format 2, another one with the version of mediafiredl that saved the file.
-// It cannot change in any future format, as it allows any version to explain why it cannot continue a newer file
+// The same in all the future formats, to allow any version to explain why it cannot continue a newer file
 const signatureRegex = /^MFDL (\d+)\n(?:(.*)\n)?/;
 
 const getFormat = (text: string): number => Number(text.match(signatureRegex)?.[1] ?? 0);
