@@ -1,9 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import process from 'node:process';
+
+import { describe, expect, it, vi } from 'vitest';
 
 import { getProgramName } from './getProgramName';
 
 describe('getProgramName Helper Function', () => {
 	const execPath = 'C:\\Tools\\mediafiredl.exe';
+
+	it('Should use the running program When none is given', () => {
+		const argv0 = vi.spyOn(process, 'argv0', 'get').mockReturnValue('my-program');
+		expect(getProgramName()).toBe('my-program');
+		argv0.mockRestore();
+	});
 
 	it.each(['mediafiredl', '.\\mediafiredl'])('Should keep the name When CMD sends %s', (argv0) => {
 		expect(getProgramName({ argv0, execPath, platform: 'win32' }, 'C:\\Tools')).toBe(argv0);

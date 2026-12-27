@@ -142,10 +142,15 @@ describe('download', () => {
 	it.each([
 		[1, 'one'],
 		[3, 'other'],
-	])('Should tell that they were adapted to this version When there are %i partial files of a previous one', async (count, form) => {
-		await download([folder], options);
-		complete({ downloadedFiles: count, verifiedFiles: count, convertedFiles: new Map([['0.8.0', count]]) });
-		const text = i18n.__(`convertedFiles.${form}`, { version: '0.8.0', currentVersion: packageJson.version }).replace('%s', String(count));
-		expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes(text))).toHaveLength(1);
-	});
+	] as const)(
+		'Should tell that they were adapted to this version When there are %i partial files of a previous one',
+		async (count, form) => {
+			await download([folder], options);
+			complete({ downloadedFiles: count, verifiedFiles: count, convertedFiles: new Map([['0.8.0', count]]) });
+			const text = i18n
+				.__(`convertedFiles.${form}`, { version: '0.8.0', currentVersion: packageJson.version })
+				.replace('%s', String(count));
+			expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes(text))).toHaveLength(1);
+		},
+	);
 });

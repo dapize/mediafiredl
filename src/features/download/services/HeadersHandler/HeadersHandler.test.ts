@@ -8,17 +8,9 @@ import { i18n } from '@i18n/i18n';
 
 import { HeadersHandler } from './HeadersHandler';
 
-vi.mock('@inquirer/prompts', () => ({
+vi.mock('@clack/prompts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@clack/prompts')>()),
 	select: vi.fn(),
-}));
-
-vi.mock('@inquirer/core', () => ({
-	ExitPromptError: class ExitPromptError extends Error {
-		constructor(message?: string) {
-			super(message);
-			this.name = 'ExitPromptError';
-		}
-	},
 }));
 
 describe('HeadersHandler', () => {
@@ -146,7 +138,7 @@ describe('HeadersHandler', () => {
 			const filePath = createTestFile('headers.txt', '');
 			testFiles.push(filePath);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			try {
@@ -156,11 +148,34 @@ describe('HeadersHandler', () => {
 			}
 		});
 
+		it('Should keep the file When the question is cancelled', async () => {
+			const filePath = createTestFile('headers.txt', 'My headers');
+
+			const { CANCEL_SYMBOL, select } = await import('@clack/prompts');
+			vi.mocked(select).mockResolvedValue(CANCEL_SYMBOL);
+
+			await expect(HeadersHandler.exportDefaultHeaders(filePath)).rejects.toThrow('process.exit called with code 0');
+
+			expect(fs.readFileSync(filePath, 'utf-8')).toBe('My headers');
+			expect(console.log).toHaveBeenCalledWith(expect.stringContaining(i18n.__('messages.operationCancelled')));
+		});
+
+		it('Should cancel the question When Ctrl+D is pressed', async () => {
+			const filePath = createTestFile('headers.txt', '');
+
+			const { select, settings } = await import('@clack/prompts');
+			vi.mocked(select).mockResolvedValue(false);
+
+			await expect(HeadersHandler.exportDefaultHeaders(filePath)).rejects.toThrow('process.exit called with code 0');
+
+			expect(settings.aliases.get('\x04')).toBe('cancel');
+		});
+
 		it("Should show a message When is chosen don't overwrite the file headers.txt", async () => {
 			const filePath = createTestFile('headers.txt', '');
 			testFiles.push(filePath);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(false);
 
 			try {
@@ -185,7 +200,7 @@ Accept-Encoding: identity`;
 
 			const filePath = createTestFile('valid.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -199,7 +214,7 @@ Accept-Encoding: identity`;
 			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('no-encoding.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			await HeadersHandler.buildCustomHeaders(filePath);
@@ -213,7 +228,7 @@ Accept-Encoding: gzip, deflate`;
 
 			const filePath = createTestFile('invalid-encoding.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			await HeadersHandler.buildCustomHeaders(filePath);
@@ -225,7 +240,7 @@ Accept-Encoding: gzip, deflate`;
 			const content = `Accept-Encoding: identity`;
 			const filePath = createTestFile('no-ua.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			await HeadersHandler.buildCustomHeaders(filePath);
@@ -237,7 +252,7 @@ Accept-Encoding: gzip, deflate`;
 			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('decline.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(false);
 
 			await expect(HeadersHandler.buildCustomHeaders(filePath)).rejects.toThrow('process.exit called with code 0');
@@ -247,7 +262,7 @@ Accept-Encoding: gzip, deflate`;
 			const content = `User-Agent: CustomAgent/1.0`;
 			const filePath = createTestFile('merge.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -266,7 +281,7 @@ Accept-Encoding: gzip, deflate`;
 
 			const filePath = createTestFile('test.json', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -275,13 +290,12 @@ Accept-Encoding: gzip, deflate`;
 			expect(result['Accept-Encoding']).toBe('identity');
 		});
 
-		it('should handle ExitPromptError (Ctrl+C)', async () => {
+		it('should exit if the question is cancelled', async () => {
 			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('ctrl-c.txt', content);
 
-			const { ExitPromptError } = await import('@inquirer/core');
-			const { select } = await import('@inquirer/prompts');
-			vi.mocked(select).mockRejectedValue(new ExitPromptError());
+			const { CANCEL_SYMBOL, select } = await import('@clack/prompts');
+			vi.mocked(select).mockResolvedValue(CANCEL_SYMBOL);
 
 			await expect(HeadersHandler.buildCustomHeaders(filePath)).rejects.toThrow('process.exit called with code 0');
 
@@ -292,7 +306,7 @@ Accept-Encoding: gzip, deflate`;
 			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('error.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			const testError = new Error('Test error');
 			vi.mocked(select).mockRejectedValue(testError);
 
@@ -303,7 +317,7 @@ Accept-Encoding: gzip, deflate`;
 			const content = `User-Agent: Test/1.0`;
 			const filePath = createTestFile('clear.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			await HeadersHandler.buildCustomHeaders(filePath);
@@ -321,7 +335,7 @@ Accept-Encoding: identity`;
 
 			const filePath = createTestFile('comments.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -339,7 +353,7 @@ Connection: keep-alive`;
 
 			const filePath = createTestFile('empty-lines.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -351,7 +365,7 @@ Connection: keep-alive`;
 			const content = `Authorization: Bearer token:with:colons`;
 			const filePath = createTestFile('colons.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -363,7 +377,7 @@ Connection: keep-alive`;
 			const content = `User-Agent:   Mozilla/5.0   (Windows)  `;
 			const filePath = createTestFile('spaces.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -378,7 +392,7 @@ Accept-Encoding: identity`;
 
 			const filePath = createTestFile('invalid-line.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			await HeadersHandler.buildCustomHeaders(filePath);
@@ -390,7 +404,7 @@ Accept-Encoding: identity`;
 			const content = '{ "User-Agent": "Test", "Accept-Encoding": "identity" }';
 			const filePath = createTestFile('test.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -408,7 +422,7 @@ Accept-Encoding: identity`;
 
 			const filePath = createTestFile('types.json', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -440,7 +454,7 @@ Accept-Encoding: gzip, deflate, identity`;
 
 			const filePath = createTestFile('mixed-encoding.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -456,7 +470,7 @@ Accept-Encoding: gzip, deflate, identity`;
 			const content = `Accept-Encoding: identity`;
 			const filePath = createTestFile('minimal.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -469,7 +483,7 @@ Accept-Encoding: gzip, deflate, identity`;
 		it('should override defaults without warnings when the names are in lowercase', async () => {
 			const filePath = createTestFile('lowercase.txt', 'user-agent: CustomAgent/1.0\naccept-encoding: identity');
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockClear();
 
 			const result = new Headers(await HeadersHandler.buildCustomHeaders(filePath));
@@ -487,7 +501,7 @@ Accept-Encoding: identity`;
 
 			const filePath = createTestFile('override.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -507,7 +521,7 @@ Connection: keep-alive`;
 
 			const filePath = createTestFile('integration.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);
@@ -521,7 +535,7 @@ Connection: keep-alive`;
 			const content = `User-Agent: WarningTest/1.0`;
 			const filePath = createTestFile('warning-flow.txt', content);
 
-			const { select } = await import('@inquirer/prompts');
+			const { select } = await import('@clack/prompts');
 			vi.mocked(select).mockResolvedValue(true);
 
 			const result = await HeadersHandler.buildCustomHeaders(filePath);

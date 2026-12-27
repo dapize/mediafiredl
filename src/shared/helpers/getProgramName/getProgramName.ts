@@ -14,7 +14,10 @@ const getWrittenName = ({ argv0, execPath, platform }: Program, currentPath: str
 };
 
 // Returns the program as the user wrote it, ready to suggest a command
-export const getProgramName = (program: Program = process, currentPath: string = process.cwd()): string => {
+export const getProgramName = (
+	program: Program = { argv0: process.argv0, execPath: process.execPath, platform: process.platform },
+	currentPath: string = process.cwd(),
+): string => {
 	const name = getWrittenName(program, currentPath);
 	// Quotes the program only if it has spaces, as PowerShell does not run a quoted one and CMD supports its backslashes
 	return name.includes(' ') ? quoteArgument(name, program.platform) : name;

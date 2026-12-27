@@ -91,7 +91,7 @@
 		"exportedHeaders": "You can now edit this file and use it with",
 		"softwareUseful": "Please, if you find this software useful, leave me a star on GitHub",
 		"scanningFolder": "Scanning the folder…",
-		"operationCancelled": "Operation cancelled by the user (Ctrl+C)",
+		"operationCancelled": "Operation cancelled by the user",
 		"exportCancelled": "Export canceled!"
 	},
 	"integrityVerified": {

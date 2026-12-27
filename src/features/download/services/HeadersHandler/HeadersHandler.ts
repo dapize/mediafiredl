@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-import { ExitPromptError } from '@inquirer/core';
-import { select } from '@inquirer/prompts';
+import { isCancel, select, updateSettings } from '@clack/prompts';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
@@ -103,18 +102,30 @@ const mergeWithDefaults = (customHeaders: IHeaders): IHeaders => {
 	};
 };
 
+const askConfirmation = async (message: string): Promise<boolean> => {
+	// Makes Ctrl+D cancel the question, as by default it closes the program without a message and with the cursor hidden
+	updateSettings({ aliases: { '\x04': 'cancel' } });
+	const answer = await select({
+		message: chalk.cyan(message),
+		options: [
+			{ label: i18n.__('answers.no'), value: false },
+			{ label: i18n.__('answers.yes'), value: true },
+		],
+	});
+	// Separates the cancellation from the answers, as it is a symbol that would count as a "yes"
+	if (isCancel(answer)) {
+		console.log(`\n${i18n.__('messages.operationCancelled')}`);
+		process.exit(0);
+	}
+	return answer;
+};
+
 const exportDefaultHeaders = async (outputPath?: string) => {
 	const defaultPath = outputPath || './headers.txt';
 	const resolvedPath = path.resolve(defaultPath);
 
 	if (fs.existsSync(resolvedPath)) {
-		const overwrite = await select({
-			message: chalk.cyan(`${i18n.__('prompts.fileExists')}: ${resolvedPath}`),
-			choices: [
-				{ name: i18n.__('answers.no'), value: false },
-				{ name: i18n.__('answers.yes'), value: true },
-			],
-		});
+		const overwrite = await askConfirmation(`${i18n.__('prompts.fileExists')}: ${resolvedPath}`);
 		if (!overwrite) {
 			console.log(i18n.__('messages.exportCancelled'));
 			process.exit(0);
@@ -142,13 +153,7 @@ const buildCustomHeaders = async (headersFilePath: string): Promise<IHeaders> =>
 				console.log(chalk.yellow(`   ${warning}`));
 			});
 			console.log();
-			const confirmed = await select({
-				message: chalk.cyan(i18n.__('prompts.despiteWarnings')),
-				choices: [
-					{ name: i18n.__('answers.no'), value: false },
-					{ name: i18n.__('answers.yes'), value: true },
-				],
-			});
+			const confirmed = await askConfirmation(i18n.__('prompts.despiteWarnings'));
 
 			if (!confirmed) {
 				process.exit(0);
@@ -158,12 +163,7 @@ const buildCustomHeaders = async (headersFilePath: string): Promise<IHeaders> =>
 		console.clear();
 		return mergeWithDefaults(parsedHeaders);
 	} catch (error) {
-		if (error instanceof ExitPromptError) {
-			console.log(`\n${i18n.__('messages.operationCancelled')}`);
-			process.exit(0);
-		} else {
-			throw new Error(`${i18n.__('errors.failedLoadHeaders')}: ${error instanceof Error ? error.message : error}`);
-		}
+		throw new Error(`${i18n.__('errors.failedLoadHeaders')}: ${error instanceof Error ? error.message : error}`);
 	}
 };
 

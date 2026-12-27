@@ -1,23 +1,10 @@
-import i18n from 'i18n';
-
 import EnTranslation from './locales/en.json' with { type: 'json' };
 import EsTranslation from './locales/es.json' with { type: 'json' };
+import { createTranslator } from './utils/createTranslator';
 import { getOsLanguage } from './utils/getOsLanguage';
 
-const locales = ['es', 'en'];
-i18n.configure({
-	locales,
-	defaultLocale: 'es',
-	staticCatalog: {
-		es: EsTranslation,
-		en: EnTranslation,
-	},
-	objectNotation: true,
-});
-
-const osLanguage = getOsLanguage();
-if (locales.includes(osLanguage)) {
-	i18n.setLocale(osLanguage);
-}
+// Spanish is the default language, also for the systems in other languages
+const translation: typeof EsTranslation = getOsLanguage() === 'en' ? EnTranslation : EsTranslation;
+const i18n = createTranslator(translation);
 
 export { EnTranslation, EsTranslation, i18n };

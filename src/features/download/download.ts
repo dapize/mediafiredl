@@ -1,7 +1,6 @@
 import path from 'node:path';
 import process from 'node:process';
 
-import { ExitPromptError } from '@inquirer/core';
 import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
@@ -145,10 +144,6 @@ export const download = async (
 			process.exit(130);
 		});
 	} catch (error) {
-		if (error instanceof ExitPromptError) {
-			console.log(`\n${i18n.__('messages.operationCancelled')}`);
-			process.exit(0);
-		}
 		if (error instanceof Error) {
 			console.error(chalk.white.bgRed.bold(error.message));
 		} else {
