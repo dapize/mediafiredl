@@ -2,8 +2,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { quoteArgument } from '../../utils/quoteArgument';
-
-type Program = Pick<NodeJS.Process, 'argv0' | 'execPath' | 'platform'>;
+import type { Program } from './getProgramName.types';
 
 // Replaces the full path that Git Bash and PowerShell always send on Windows with the name of the program, relative to the current directory
 // if it is there

@@ -1,12 +1,4 @@
-interface ICatalog {
-	[key: string]: string | ICatalog;
-}
-
-type TextKey<T> = { [K in keyof T & string]: T[K] extends string ? K : `${K}.${TextKey<T[K]>}` }[keyof T & string];
-
-type PluralKey<T> = { [K in keyof T & string]: T[K] extends { one: string; other: string } ? K : never }[keyof T & string];
-
-type Values = Record<string, string>;
+import type { ICatalog, PluralKey, TextKey, Values } from './createTranslator.types';
 
 // Lists the texts with their full key, e.g. "errors.noLinks"
 const flatten = (catalog: ICatalog, prefix = ''): [string, string][] =>
