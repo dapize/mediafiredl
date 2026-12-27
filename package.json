@@ -10,10 +10,11 @@
     "build": "bun run compile --outfile ./bin/mediafiredl",
     "test": "bun --bun vitest run --reporter verbose",
     "test:coverage": "bun --bun vitest run --reporter verbose --coverage",
-    "fm:check": "biome format src",
-    "fm:fix": "biome format --write src",
-    "lint:check": "biome lint src",
-    "lint:fix": "biome lint --write src"
+    "fm:check": "bun fmt --check src",
+    "fm:fix": "bun fmt src",
+    "lint:check": "bun lint src",
+    "lint:fix": "bun lint --fix src",
+    "types:check": "bun check"
   },
   "keywords": [],
   "author": "Daniel P Z <danielpz@outlook.com>",
@@ -32,7 +33,6 @@
     "commander": "^15.1.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
     "@types/cli-progress": "^3.11.6",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",

@@ -1,0 +1,30 @@
+[fmt]
+printWidth = 140
+useTabs = true
+singleQuote = true
+endOfLine = "auto"
+ignorePatterns = ["/*", "!/src"]
+
+[fmt.sortImports]
+groups = ["builtin", "external", "i18n", "features", "shared", "package.json", ["parent", "sibling", "index"]]
+customGroups = [
+  { groupName = "i18n", elementNamePattern = ["@i18n/**"] },
+  { groupName = "features", elementNamePattern = ["@features/**"] },
+  { groupName = "shared", elementNamePattern = ["@shared/**"] },
+  { groupName = "package.json", elementNamePattern = ["@package.json"] },
+]
+
+[lint]
+ignorePatterns = ["/*", "!/src"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/consistent-type-imports" = ["error", { disallowTypeAnnotations = false }]
+"eqeqeq" = ["error", "smart"]
+"dot-notation" = "warn"
+"prefer-template" = "warn"
+"unicorn/prefer-node-protocol" = "warn"
+
+[[lint.overrides]]
+files = ["*.test.ts"]
+rules = { "dot-notation" = "off" }

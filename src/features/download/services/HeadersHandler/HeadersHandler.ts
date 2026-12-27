@@ -24,7 +24,7 @@ const parseJSON = (content: string): IHeaders => {
 
 		return headers;
 	} catch (error) {
-		throw new Error(`${i18n.__('errors.jsonFormatInvalid')}: ${error instanceof Error ? error.message : error}`);
+		throw new Error(`${i18n.__('errors.jsonFormatInvalid')}: ${error instanceof Error ? error.message : error}`, { cause: error });
 	}
 };
 
@@ -163,7 +163,7 @@ const buildCustomHeaders = async (headersFilePath: string): Promise<IHeaders> =>
 		console.clear();
 		return mergeWithDefaults(parsedHeaders);
 	} catch (error) {
-		throw new Error(`${i18n.__('errors.failedLoadHeaders')}: ${error instanceof Error ? error.message : error}`);
+		throw new Error(`${i18n.__('errors.failedLoadHeaders')}: ${error instanceof Error ? error.message : error}`, { cause: error });
 	}
 };
 

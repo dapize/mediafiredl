@@ -111,7 +111,7 @@ describe('PartialFile', () => {
 		partialFile.startSaving();
 		const read = async () => {
 			const buffer = Buffer.alloc(partialFile.completeSize);
-			for (let position = 0; position < buffer.length; ) position += await partialFile.read(buffer.subarray(position), position);
+			for (let position = 0; position < buffer.length;) position += await partialFile.read(buffer.subarray(position), position);
 			return buffer;
 		};
 		await write(partialFile, 6000, 7000);

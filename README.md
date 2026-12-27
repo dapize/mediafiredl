@@ -338,7 +338,7 @@ All pull requests are welcome!
 
 1. Fork the project and create a branch.
 2. Write the change and its unit test.
-3. Check that everything passes with `bun run test`, `bun run lint:check` and `bun run fm:check`.
+3. Check that everything passes with `bun run test`, `bun run types:check`, `bun run lint:check` and `bun run fm:check`.
 4. Submit the pull request.
 
 ## 💖 Donate

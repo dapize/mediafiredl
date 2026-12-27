@@ -25,7 +25,7 @@ export const getMissingRanges = (ranges: ByteRange[], size: number): ByteRange[]
 export const splitRanges = (ranges: ByteRange[], size: number): ByteRange[] => {
 	return ranges.flatMap(([start, end]) => {
 		const parts: ByteRange[] = [];
-		for (let position = start; position < end; ) {
+		for (let position = start; position < end;) {
 			const partEnd = Math.min((Math.floor(position / size) + 1) * size, end);
 			parts.push([position, partEnd]);
 			position = partEnd;

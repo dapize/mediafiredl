@@ -1,5 +1,5 @@
-/** biome-ignore-all lint/suspicious/noControlCharactersInRegex: controlRe matches the control characters, which are not valid in a file name */
-/** biome-ignore-all lint/complexity/noUselessEscapeInRegex: illegalRe escapes all its symbols, including the ones that do not need it inside brackets */
+/* eslint-disable no-control-regex -- controlRe matches the control characters, which are not valid in a file name */
+/* eslint-disable no-useless-escape -- illegalRe escapes all its symbols, including the ones that do not need it inside brackets */
 import path from 'node:path';
 
 // Limit of 255 bytes of the file systems, minus 10 for the number of a repeated file and the extension of a partial one

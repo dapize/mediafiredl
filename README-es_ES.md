@@ -338,7 +338,7 @@ El programa compilado estará en la carpeta `bin/`. Para probar tus cambios sin 
 
 1. Haz un fork del proyecto y crea una rama.
 2. Escribe el cambio y su prueba unitaria.
-3. Comprueba que todo pasa con `bun run test`, `bun run lint:check` y `bun run fm:check`.
+3. Comprueba que todo pasa con `bun run test`, `bun run types:check`, `bun run lint:check` y `bun run fm:check`.
 4. Envía la pull request.
 
 ## 💖 Donar
