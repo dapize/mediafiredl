@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import packageJson from '../../../../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
+
 import type { ByteRange } from '../../utils/byteRanges';
 import { getNewerVersion, headerSize, parseHeader, serializeHeader } from './partialFormat';
 import type { IPartialMetadata } from './partialFormat.types';

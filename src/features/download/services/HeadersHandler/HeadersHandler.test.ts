@@ -114,7 +114,7 @@ describe('HeadersHandler', () => {
 
 			try {
 				await HeadersHandler.exportDefaultHeaders(customPath);
-			} catch (e) {
+			} catch {
 				// Error thrown by the mock of process.exit
 			}
 

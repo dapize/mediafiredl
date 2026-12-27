@@ -1,4 +1,5 @@
-import packageJson from '../../../../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
+
 import type { IPartialHeader, IPartialMetadata } from './partialFormat.types';
 
 export const partialExtension = '.mfdl';

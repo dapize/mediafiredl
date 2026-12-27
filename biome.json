@@ -6,6 +6,7 @@
     "useIgnoreFile": false
   },
   "files": {
+    "includes": ["src/**"],
     "ignoreUnknown": false
   },
   "formatter": {
@@ -19,7 +20,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "style": {
         "noNonNullAssertion": "off",
         "useImportType": "error"
@@ -29,6 +30,24 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["biome.json"],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": ["**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useLiteralKeys": "off"
+          }
+        }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "enabled": true,
@@ -64,7 +83,8 @@
                 "!@i18n/**",
                 "!@theme/**",
                 "!@hooks/**",
-                "!@tabler/**"
+                "!@tabler/**",
+                "!@package.json"
               ],
               ":BLANK_LINE:",
               "@theme/**",
@@ -89,6 +109,8 @@
               "@helpers/**",
               ":BLANK_LINE:",
               "@utils/**",
+              ":BLANK_LINE:",
+              "@package.json",
               ":BLANK_LINE:",
               ":PATH:"
             ]

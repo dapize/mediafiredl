@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n } from '@i18n/i18n';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
+
 import { download } from './download';
 import type { IDownloaderResult } from './services/Downloader';
 

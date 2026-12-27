@@ -5,7 +5,8 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
+
 import { isFolderLink } from './helpers/isFolderLink';
 import { readLinksFromFile } from './helpers/readLinksFromFile';
 import { splitLinkSpeed } from './helpers/splitLinkSpeed';

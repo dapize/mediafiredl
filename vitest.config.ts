@@ -8,6 +8,7 @@ export default defineConfig({
 			"@features": fileURLToPath(new URL("./src/features", import.meta.url)),
 			"@i18n": fileURLToPath(new URL("./src/i18n", import.meta.url)),
 			"@shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
+			"@package.json": fileURLToPath(new URL("./package.json", import.meta.url)),
 		},
 	},
 	test: {

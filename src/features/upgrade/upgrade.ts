@@ -5,7 +5,8 @@ import chalk from 'chalk';
 
 import { i18n } from '@i18n/i18n';
 
-import packageJson from '../../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
+
 import { getReleaseAssetName } from './helpers/getReleaseAssetName';
 import { type IReleaseAsset, UpgradeError, Upgrader } from './services/Upgrader';
 import { brandBlue, brandOrange } from './ui/brandColors';

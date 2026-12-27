@@ -7,7 +7,7 @@ import { i18n } from '@i18n/i18n';
 import { download } from '@features/download';
 import { removeOldBinary, upgrade } from '@features/upgrade';
 
-import packageJson from '../../package.json' with { type: 'json' };
+import packageJson from '@package.json' with { type: 'json' };
 
 removeOldBinary(process.execPath);
 
