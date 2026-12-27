@@ -767,7 +767,7 @@ describe('Downloader', () => {
 		});
 
 		it('Should need the space of the gaps When the partial file has them', async () => {
-			// Only has the last bytes, so it already has the size of the whole file
+			// Partial file with only its last bytes, which give it the size of the whole file
 			const header = serializeHeader(getPartialMetadata('two'), [[6900, 7000]]);
 			fs.writeFileSync(path.join(output, 'two.bin.mfdl'), Buffer.concat([header, files.two.slice(headerSize)]));
 			const statfsSync = setFreeSpace(5000);
@@ -868,6 +868,50 @@ describe('Downloader', () => {
 			const { failedLinks } = await download([`${one} 200K`, `${two} 2M/s`], { inspect: true });
 			expect(log.mock.calls.map(([text]) => JSON.parse(text).link)).toEqual([one]);
 			expect([...failedLinks]).toEqual([[two, invalidSpeed]]);
+		});
+	});
+
+	describe('Validation of the links', () => {
+		const notMediafireLink = i18n.__('errors.notMediafireLink');
+
+		it.each([false, true])('Should reject the links of other sites without any request When the inspection is %s', async (inspect) => {
+			const links = ['google.com', 'https://google.com', 'google.com/folder/abc', 'https://bit.ly/3abc', 'list.txt'];
+			const { failedLinks } = await download(links, { inspect });
+			expect([...failedLinks]).toEqual(links.map((link) => [link, notMediafireLink]));
+			expect(globalThis.fetch).not.toHaveBeenCalled();
+		});
+
+		it('Should continue the others When one is from another site', async () => {
+			const { downloadedFiles, failedLinks } = await download(['google.com/folder/abc', 'https://www.mediafire.com/file/one']);
+			expect(downloadedFiles).toBe(1);
+			expect([...failedLinks]).toEqual([['google.com/folder/abc', notMediafireLink]]);
+			expect(fs.readdirSync(output)).toEqual(['one.bin']);
+		});
+
+		it.each(['mediafire.com/file/one', 'www.mediafire.com/file/one', 'mfi.re/file/one', 'http://mfi.re/file/one 0'])(
+			'Should download the file When its link is %s',
+			async (entry) => {
+				const { downloadedFiles, failedLinks } = await download([entry]);
+				expect({ downloadedFiles, failed: [...failedLinks] }).toEqual({ downloadedFiles: 1, failed: [] });
+				expect(fs.readdirSync(output)).toEqual(['one.bin']);
+			},
+		);
+
+		it('Should not change the path of a partial file When its folder is called like the site', async () => {
+			const partialPath = 'mediafire.com/pack.rar.mfdl';
+			const { failedLinks } = await download([partialPath]);
+			expect([...failedLinks]).toEqual([[partialPath, i18n.__('errors.invalidPartial')]]);
+		});
+
+		it('Should scan the folder once When its link is repeated without the protocol', async () => {
+			const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+			const links = ['www.mediafire.com/folder/abc123/Pack', 'https://www.mediafire.com/folder/abc123/Pack'];
+			const { failedLinks } = await download(links, { inspect: true });
+			log.mockRestore();
+			expect(failedLinks.size).toBe(0);
+			const requests = vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes('get_content'));
+			// One for its files and another one for its subfolders
+			expect(requests).toHaveLength(2);
 		});
 	});
 

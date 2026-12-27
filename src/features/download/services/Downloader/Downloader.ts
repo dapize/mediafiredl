@@ -12,6 +12,7 @@ import { downloadHeaders, type IHeaders } from '../../helpers/headers';
 import { isFolderLink } from '../../helpers/isFolderLink';
 import { isMediafireLink } from '../../helpers/isMediafireLink';
 import { isPartialPath } from '../../helpers/isPartialPath';
+import { normalizeLink } from '../../helpers/normalizeLink';
 import type { IFileInfo } from '../../helpers/parseFileInfo';
 import { partialExtension } from '../../helpers/partialFormat';
 import { splitLinkSpeed } from '../../helpers/splitLinkSpeed';
@@ -103,12 +104,14 @@ export class Downloader extends Events {
 		for (const entry of entries) {
 			const { link, speed } = splitLinkSpeed(entry);
 			const speedOptions = this.getSpeedOptions(speed);
-			const partialFile = isPartialPath(link) ? PartialFile.open(path.resolve(link)) : null;
+			const isPartial = isPartialPath(link);
+			const partialFile = isPartial ? PartialFile.open(path.resolve(link)) : null;
 			if (partialFile && isMediafireLink(partialFile.metadata.link)) {
 				const item = { link: partialFile.metadata.link, partialFile, ...speedOptions };
 				this.linkQueue.push(...this.getNewItems([item], path.dirname(partialFile.path)));
 			} else {
-				this.linkQueue.push(...this.getNewItems([{ link, ...speedOptions }], output));
+				const item = { link: isPartial ? link : normalizeLink(link), ...speedOptions };
+				this.linkQueue.push(...this.getNewItems([item], output));
 			}
 		}
 	}
@@ -117,7 +120,6 @@ export class Downloader extends Events {
 		return [...this.partialPaths].filter((partialPath) => fs.existsSync(partialPath));
 	}
 
-	// Saves the progress of the downloads that are still active, before the immediate exit of the program
 	public savePartialFiles(): void {
 		for (const transfer of this.transfers) transfer.saveNow();
 	}
@@ -175,9 +177,9 @@ export class Downloader extends Events {
 		return this.linkQueue.find((item) => this.isFolder(item) && !this.scanningFolders.has(item));
 	}
 
-	// Excludes the folders with an invalid speed, as they are rejected like the rest of the links
+	// Excludes the folders that are rejected without a scan, which are processed like the rest of the links
 	private isFolder({ link, invalidSpeed }: ILinkQueue): boolean {
-		return isFolderLink(link) && !invalidSpeed;
+		return isFolderLink(link) && isMediafireLink(link) && !invalidSpeed;
 	}
 
 	private processQueue() {
@@ -212,6 +214,7 @@ export class Downloader extends Events {
 			const newerVersion = PartialFile.getNewerVersion(path.resolve(item.link));
 			throw newerVersion === null ? new Error(i18n.__('errors.invalidPartial')) : new NewerPartialError(item.link, newerVersion);
 		}
+		if (!isMediafireLink(item.link)) throw new Error(i18n.__('errors.notMediafireLink'));
 		return await this.processFileLink(item);
 	}
 

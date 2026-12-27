@@ -64,6 +64,7 @@
 		"incompleteDownload": "la descarga terminó antes de tiempo",
 		"linkUnavailable": "El enlace ya no está disponible",
 		"notEnoughSpace": "No hay espacio en el disco: faltan {{{missing}}}",
+		"notMediafireLink": "No es un enlace de un archivo o carpeta de MediaFire",
 		"invalidPartial": "El archivo no existe o no es una descarga a medias de mediafiredl",
 		"newerPartial": "{{{fileName}}} se guardó con mediafiredl {{{version}}} y tu versión ({{{currentVersion}}}) no puede continuarlo. Actualiza con: {{{command}}}",
 		"emptyResponse": "Respuesta vacía para",

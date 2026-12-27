@@ -64,6 +64,7 @@
 		"incompleteDownload": "the download ended too soon",
 		"linkUnavailable": "The link is no longer available",
 		"notEnoughSpace": "Not enough disk space: {{{missing}}} more are needed",
+		"notMediafireLink": "It is not a link to a MediaFire file or folder",
 		"invalidPartial": "The file does not exist or is not an unfinished download of mediafiredl",
 		"newerPartial": "{{{fileName}}} was saved with mediafiredl {{{version}}} and your version ({{{currentVersion}}}) cannot continue it. Upgrade with: {{{command}}}",
 		"emptyResponse": "Empty response for",

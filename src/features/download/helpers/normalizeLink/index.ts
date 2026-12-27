@@ -1,0 +1,1 @@
+export { normalizeLink } from './normalizeLink';
